@@ -52,7 +52,7 @@ class Position(BaseModel):
     level = db.Column(db.Integer, nullable=False, default=99)
     is_executive = db.Column(db.Boolean, nullable=False, default=False)
     is_committee = db.Column(db.Boolean, nullable=False, default=False)
-    color = db.Column(db.String(20), default="#1F4FB5")
+    color = db.Column(db.String(20), default="#991B1B")
     description = db.Column(db.Text)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.now)
 

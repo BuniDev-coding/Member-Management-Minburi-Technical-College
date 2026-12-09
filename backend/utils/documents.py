@@ -113,7 +113,7 @@ class _Doc:
         self.college_short = self.college.replace("วิทยาลัย", "", 1)   # "เทคนิคมีนบุรี" ต่อท้ายคำว่า วิทยาลัย
         self.logo = cfg.get("AVT_LOGO")
         if not (self.logo and os.path.isfile(self.logo)):   # ไม่มีไฟล์ตราที่ตั้งค่าไว้ → ใช้โลโก้ของระบบ
-            self.logo = os.path.join(cfg["FRONTEND_FOLDER"], "img", "logo.png")
+            self.logo = os.path.join(cfg["FRONTEND_FOLDER"], "img", "avt-logo.jpg")
         self.regular, self.bold = register_thai_font(cfg["FONT_FOLDER"])
         _FONT["name"] = self.regular
         self.buf = io.BytesIO()

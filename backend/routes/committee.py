@@ -156,7 +156,7 @@ def _excel(year, rows, club):
     for c, h in enumerate(head, 1):
         cell = ws.cell(row=4, column=c, value=h)
         cell.font = Font(name=font, size=14, bold=True, color="FFFFFF")
-        cell.fill = PatternFill("solid", fgColor="1F4FB5")
+        cell.fill = PatternFill("solid", fgColor="991B1B")
         cell.alignment = Alignment(horizontal="center")
         cell.border = border
     for i, (pos, m) in enumerate(rows, 1):

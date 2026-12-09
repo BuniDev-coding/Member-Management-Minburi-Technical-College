@@ -37,3 +37,7 @@ from .member import (  # noqa: E402,F401
     Member, MemberPosition, MemberEducation, MemberActivity, MemberImage,
     STATUSES, TEMPLATES, EDUCATION_LEVELS, MEMBER_TYPES,
 )
+from .application import (  # noqa: E402,F401
+    AppSetting, Club, Student, Application, ApplicationLog, Notification, News, ActivityLog,
+    FORM_TYPES, APP_STATUSES, MEMBER_LEVELS, NEWS_TYPES,
+)

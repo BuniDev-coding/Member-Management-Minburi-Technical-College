@@ -8,7 +8,7 @@ from flask import current_app
 from sqlalchemy import inspect, text
 
 from models import (db, Position, AcademicYear, User, Member, Province, District, Subdistrict, ROLE_PERMISSIONS,
-                    FormOption, OPTION_CATEGORIES)
+                    FormOption, OPTION_CATEGORIES, AppSetting, Club, Department, News)
 
 ADDRESS_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "thai_address.json")
 
@@ -24,10 +24,10 @@ MEMBER_NEW_COLUMNS = {
 
 DEFAULT_POSITIONS = [
     # name, level, is_executive, is_committee, color
-    ("ประธาน", 1, True, True, "#C62828"),
-    ("รองประธาน", 2, True, True, "#1F4FB5"),
+    ("ประธาน", 1, True, True, "#991B1B"),
+    ("รองประธาน", 2, True, True, "#D4A017"),
     ("กรรมการ", 3, False, True, "#0F8A78"),
-    ("สมาชิกทั่วไป", 9, False, False, "#D98200"),
+    ("สมาชิกทั่วไป", 9, False, False, "#7A6E6E"),
 ]
 
 
@@ -236,6 +236,33 @@ def ensure_form_options():
     db.session.commit()
 
 
+def ensure_application_defaults():
+    """ระบบรับสมัครออนไลน์: ตั้งค่าเริ่มต้น ชมรมวิชาชีพตามแผนกวิชา ประกาศแรก และสิทธิ์ "applications"
+    (ทำครั้งแรกครั้งเดียว — ตอนที่ยังไม่มีแถวตั้งค่า)"""
+    if db.session.get(AppSetting, 1):
+        return
+    s = AppSetting(id=1, registrar_position="นายทะเบียนองค์การ")
+    reg = (Member.query.join(Member.positions).join(Position)
+           .filter(Position.name == "นายทะเบียน").order_by(Member.id.desc()).first())
+    s.registrar_name = reg.full_name if reg else None
+    db.session.add(s)
+    if not Club.query.first():
+        for d in Department.query.order_by(Department.name):
+            db.session.add(Club(name=f"ชมรมวิชาชีพ{d.name}", department_id=d.id))
+    if not News.query.first():
+        y = AcademicYear.current()
+        db.session.add(News(title=f"เปิดรับสมัครสมาชิก อวท. ประจำปีการศึกษา {y.year if y else ''}".strip(),
+                            body="นักเรียน นักศึกษาทุกระดับชั้นสมัครสมาชิกองค์การฯ ได้ทางระบบออนไลน์ "
+                                 "กรอกแบบ อวท.๑๐ ลงลายมือชื่อ และพิมพ์เอกสารยื่นต่อนายทะเบียนองค์การ",
+                            news_type="important", is_pinned=True))
+    # ผู้ใช้เดิมที่จัดการสมาชิกได้ → ได้สิทธิ์พิจารณาใบสมัครด้วย
+    for u in User.query.filter(User.role != "superadmin"):
+        perms = u.permission_list
+        if "members.edit" in perms and "applications" not in perms:
+            u.set_permissions(perms + ["applications"])
+    db.session.commit()
+
+
 def ensure_defaults():
     migrate_columns()
     migrate_elections_table()
@@ -262,3 +289,4 @@ def ensure_defaults():
     if changed:
         db.session.commit()
     ensure_committee_positions()
+    ensure_application_defaults()

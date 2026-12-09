@@ -290,3 +290,171 @@ INSERT OR IGNORE INTO positions (name, level, is_executive, is_committee, color)
   ('ประชาสัมพันธ์',  7, 0, 1, '#B51F7A'),
   ('เลขานุการ',     8, 0, 1, '#6A3FB5'),
   ('สมาชิกทั่วไป',  9, 0, 0, '#D98200');
+
+-- =====================================================================
+-- สมัครสมาชิกออนไลน์ (หน้าบ้านนักเรียน) — อวท.10 / อวท.06
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS app_settings (
+	id INTEGER NOT NULL, 
+	college_name VARCHAR(150) NOT NULL, 
+	open_form10 BOOLEAN NOT NULL, 
+	open_form06 BOOLEAN NOT NULL, 
+	deadline DATE, 
+	registrar_name VARCHAR(150), 
+	registrar_position VARCHAR(150), 
+	registrar_signature TEXT, 
+	contact_phone VARCHAR(50), 
+	app_seq_10 INTEGER NOT NULL, 
+	app_seq_06 INTEGER NOT NULL, 
+	reg_seq_06 INTEGER NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	PRIMARY KEY (id)
+);
+CREATE TABLE IF NOT EXISTS clubs (
+	id INTEGER NOT NULL, 
+	name VARCHAR(150) NOT NULL, 
+	department_id INTEGER, 
+	advisor_name VARCHAR(150), 
+	president_name VARCHAR(150), 
+	is_active BOOLEAN NOT NULL, 
+	created_at DATETIME NOT NULL, 
+	PRIMARY KEY (id), 
+	UNIQUE (name), 
+	FOREIGN KEY(department_id) REFERENCES departments (id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS students (
+	id INTEGER NOT NULL, 
+	username VARCHAR(30) NOT NULL, 
+	password_hash VARCHAR(128) NOT NULL, 
+	email VARCHAR(150), 
+	avatar TEXT, 
+	signature TEXT, 
+	is_active BOOLEAN NOT NULL, 
+	pdpa_consent_at DATETIME, 
+	last_login DATETIME, 
+	prefix VARCHAR(20), 
+	first_name VARCHAR(100) NOT NULL, 
+	last_name VARCHAR(100) NOT NULL, 
+	student_code VARCHAR(13), 
+	phone VARCHAR(10), 
+	department_id INTEGER, 
+	field_name VARCHAR(100), 
+	level VARCHAR(30), 
+	college_name VARCHAR(150), 
+	birth_date DATE, 
+	house_no VARCHAR(30), 
+	soi VARCHAR(100), 
+	road VARCHAR(100), 
+	sub_district VARCHAR(100), 
+	district VARCHAR(100), 
+	province VARCHAR(100), 
+	postcode VARCHAR(5), 
+	father_name VARCHAR(150), 
+	mother_name VARCHAR(150), 
+	created_at DATETIME NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	PRIMARY KEY (id), 
+	UNIQUE (username), 
+	UNIQUE (student_code), 
+	FOREIGN KEY(department_id) REFERENCES departments (id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS applications (
+	id INTEGER NOT NULL, 
+	form_type VARCHAR(2) NOT NULL, 
+	student_id INTEGER NOT NULL, 
+	status VARCHAR(20) NOT NULL, 
+	app_no VARCHAR(20), 
+	prefix VARCHAR(20), 
+	first_name VARCHAR(100) NOT NULL, 
+	last_name VARCHAR(100) NOT NULL, 
+	student_code VARCHAR(13), 
+	phone VARCHAR(10), 
+	major_name VARCHAR(100), 
+	field_name VARCHAR(100), 
+	level VARCHAR(30), 
+	college_name VARCHAR(150), 
+	birth_date DATE, 
+	house_no VARCHAR(30), 
+	soi VARCHAR(100), 
+	road VARCHAR(100), 
+	sub_district VARCHAR(100), 
+	district VARCHAR(100), 
+	province VARCHAR(100), 
+	postcode VARCHAR(5), 
+	father_name VARCHAR(150), 
+	mother_name VARCHAR(150), 
+	club_id INTEGER, 
+	club_name VARCHAR(150), 
+	avt_member_no VARCHAR(30), 
+	signature TEXT, 
+	officer TEXT, 
+	leave_reason VARCHAR(255), 
+	leave_date DATE, 
+	return_note TEXT, 
+	returned_at DATETIME, 
+	reject_reason TEXT, 
+	admin_note TEXT, 
+	member_id INTEGER, 
+	created_at DATETIME NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	submitted_at DATETIME, 
+	approved_at DATETIME, 
+	approved_by INTEGER, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_app_no UNIQUE (form_type, app_no), 
+	CONSTRAINT ck_app_form_type CHECK (form_type IN ('10','06')), 
+	CONSTRAINT ck_app_status CHECK (status IN ('draft','submitted','approved','rejected')), 
+	FOREIGN KEY(student_id) REFERENCES students (id) ON DELETE CASCADE, 
+	FOREIGN KEY(club_id) REFERENCES clubs (id) ON DELETE SET NULL, 
+	FOREIGN KEY(member_id) REFERENCES members (id) ON DELETE SET NULL, 
+	FOREIGN KEY(approved_by) REFERENCES users (id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS ix_applications_form_type ON applications (form_type);
+CREATE INDEX IF NOT EXISTS ix_applications_status ON applications (status);
+CREATE INDEX IF NOT EXISTS ix_applications_club_id ON applications (club_id);
+CREATE INDEX IF NOT EXISTS ix_applications_major_name ON applications (major_name);
+CREATE INDEX IF NOT EXISTS ix_applications_student_id ON applications (student_id);
+CREATE TABLE IF NOT EXISTS application_logs (
+	id INTEGER NOT NULL, 
+	application_id INTEGER NOT NULL, 
+	actor VARCHAR(150), 
+	text VARCHAR(255) NOT NULL, 
+	created_at DATETIME NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(application_id) REFERENCES applications (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS ix_application_logs_application_id ON application_logs (application_id);
+CREATE TABLE IF NOT EXISTS notifications (
+	id INTEGER NOT NULL, 
+	student_id INTEGER NOT NULL, 
+	application_id INTEGER, 
+	message VARCHAR(500) NOT NULL, 
+	is_read BOOLEAN NOT NULL, 
+	created_at DATETIME NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(student_id) REFERENCES students (id) ON DELETE CASCADE, 
+	FOREIGN KEY(application_id) REFERENCES applications (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS ix_notifications_student_id ON notifications (student_id);
+CREATE TABLE IF NOT EXISTS news (
+	id INTEGER NOT NULL, 
+	title VARCHAR(255) NOT NULL, 
+	body TEXT NOT NULL, 
+	news_type VARCHAR(20) NOT NULL, 
+	is_pinned BOOLEAN NOT NULL, 
+	is_visible BOOLEAN NOT NULL, 
+	created_by INTEGER, 
+	created_at DATETIME NOT NULL, 
+	updated_at DATETIME NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(created_by) REFERENCES users (id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS activity_logs (
+	id INTEGER NOT NULL, 
+	actor VARCHAR(150), 
+	action VARCHAR(255) NOT NULL, 
+	ip_address VARCHAR(45), 
+	created_at DATETIME NOT NULL, 
+	PRIMARY KEY (id)
+);
+CREATE INDEX IF NOT EXISTS ix_activity_logs_created_at ON activity_logs (created_at);

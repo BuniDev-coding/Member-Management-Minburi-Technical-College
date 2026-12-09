@@ -1,0 +1,382 @@
+"""API หน้าบ้านสำหรับนักเรียน นักศึกษา (สมัครสมาชิก อวท. ออนไลน์)
+
+GET    /api/portal/public                   ข้อมูลสาธารณะ (สถานะเปิดรับสมัคร ประกาศที่ปักหมุด)
+POST   /api/portal/register                 สมัครใช้งานระบบ
+POST   /api/portal/login                    เข้าสู่ระบบ
+GET    /api/portal/me                       ข้อมูลบัญชี + จำนวนแจ้งเตือนที่ยังไม่อ่าน
+GET    /api/portal/meta                     ข้อมูลประกอบฟอร์ม (สาขาวิชา ชมรม ระดับชั้น จังหวัด ประกาศ)
+PUT    /api/portal/profile                  บันทึกโปรไฟล์ (รวมลายเซ็น)
+PUT    /api/portal/avatar                   เปลี่ยนรูปโปรไฟล์ {avatar: data URL | ''}
+POST   /api/portal/change-password          เปลี่ยนรหัสผ่าน
+GET    /api/portal/postal/<code>            ค้นหาแขวง/เขต/จังหวัดจากรหัสไปรษณีย์
+GET    /api/portal/applications             ใบสมัครของฉัน
+POST   /api/portal/applications             สร้างแบบร่าง {form_type, data}
+GET    /api/portal/applications/<id>
+PUT    /api/portal/applications/<id>        แก้ไขแบบร่าง
+DELETE /api/portal/applications/<id>        ลบแบบร่าง
+POST   /api/portal/applications/<id>/submit ยืนยันการสมัคร (ล็อกข้อมูล)
+GET    /api/portal/notifications            การแจ้งเตือน
+POST   /api/portal/notifications/read       อ่านแล้ว {id} หรือทั้งหมด
+"""
+import re
+from datetime import datetime
+
+from flask import Blueprint, g, jsonify, request
+from sqlalchemy.exc import IntegrityError
+
+from models import (db, Student, Application, AppSetting, Club, Department, News, Notification, FormOption,
+                    Province, Subdistrict, FORM_TYPES)
+from models.application import PROFILE_FIELDS
+from utils.applications import (apply_app_data, missing_fields, next_app_no, clean_image, check_formats, activity,
+                                STUDENT_CODE_RE, PHONE_RE)
+from utils.auth import create_student_token, error, student_required
+from utils.validators import ValidationError, clean_str, parse_date, parse_int, EMAIL_RE
+
+bp = Blueprint("portal", __name__, url_prefix="/api/portal")
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_.]{4,20}$")
+
+
+def _news(limit=None, pinned=False):
+    q = News.query.filter_by(is_visible=True)
+    if pinned:
+        q = q.filter_by(is_pinned=True)
+    q = q.order_by(News.is_pinned.desc(), News.created_at.desc())
+    return [n.to_dict() for n in (q.limit(limit) if limit else q)]
+
+
+def _unread(st):
+    return Notification.query.filter_by(student_id=st.id, is_read=False).count()
+
+
+@bp.get("/public")
+def public():
+    s = AppSetting.get()
+    return jsonify({"success": True, "settings": s.to_dict(private=False), "news": _news(3, pinned=True)})
+
+
+# =====================================================================
+# บัญชีผู้ใช้
+# =====================================================================
+@bp.post("/register")
+def register():
+    d = request.get_json(silent=True) or {}
+    errors = {}
+    first, last = clean_str(d.get("first_name"), 100), clean_str(d.get("last_name"), 100)
+    code = re.sub(r"[\s-]", "", d.get("student_code") or "")
+    phone = re.sub(r"[\s-]", "", d.get("phone") or "")
+    username = (d.get("username") or "").strip()
+    email = clean_str(d.get("email"), 150)
+    pw = d.get("password") or ""
+    if d.get("prefix") not in FormOption.names("prefix") + ["นาย", "นางสาว"]:
+        errors["prefix"] = "กรุณาเลือกคำนำหน้า"
+    if not first:
+        errors["first_name"] = "กรุณากรอกชื่อ"
+    if not last:
+        errors["last_name"] = "กรุณากรอกนามสกุล"
+    if not STUDENT_CODE_RE.match(code):
+        errors["student_code"] = "รหัสนักเรียนต้องเป็นตัวเลข 5–13 หลัก"
+    elif Student.query.filter_by(student_code=code).first():
+        errors["student_code"] = "รหัสนักเรียนนี้มีบัญชีในระบบแล้ว"
+    if not USERNAME_RE.match(username):
+        errors["username"] = "ชื่อผู้ใช้งาน: a-z, 0-9 ความยาว 4–20 ตัว"
+    elif Student.query.filter(Student.username.ilike(username)).first():
+        errors["username"] = "ชื่อผู้ใช้งานนี้ถูกใช้แล้ว"
+    if not PHONE_RE.match(phone):
+        errors["phone"] = "เบอร์โทรศัพท์ไม่ถูกต้อง"
+    if email and not EMAIL_RE.match(email):
+        errors["email"] = "อีเมลไม่ถูกต้อง"
+    if len(pw) < 6:
+        errors["password"] = "รหัสผ่านอย่างน้อย 6 ตัว"
+    elif pw != d.get("password2"):
+        errors["password2"] = "รหัสผ่านทั้งสองช่องไม่ตรงกัน"
+    if not d.get("pdpa"):
+        errors["pdpa"] = "กรุณายินยอมการเก็บข้อมูลส่วนบุคคล"
+    if errors:
+        return error(next(iter(errors.values())), 422, errors=errors)
+    s = AppSetting.get()
+    st = Student(username=username, prefix=d.get("prefix"), first_name=first, last_name=last, student_code=code,
+                 phone=phone, email=email, college_name=s.college_name, pdpa_consent_at=datetime.now(),
+                 last_login=datetime.now())
+    st.set_password(pw)
+    db.session.add(st)
+    activity(st.full_name, f"สมัครใช้งานระบบ (@{username})")
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return error("ชื่อผู้ใช้งานหรือรหัสนักเรียนนี้ถูกใช้แล้ว", 409)
+    return jsonify({"success": True, "token": create_student_token(st), "student": st.to_dict()}), 201
+
+
+@bp.post("/login")
+def login():
+    d = request.get_json(silent=True) or {}
+    username = (d.get("username") or "").strip()
+    st = Student.query.filter(Student.username.ilike(username)).first() if username else None
+    if not st or not st.check_password(d.get("password") or ""):
+        return error("ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง", 401)
+    if not st.is_active:
+        return error("บัญชีนี้ถูกระงับ กรุณาติดต่อนายทะเบียนองค์การ", 403)
+    st.last_login = datetime.now()
+    activity(st.full_name, "เข้าสู่ระบบ (หน้าบ้าน)")
+    db.session.commit()
+    return jsonify({"success": True, "token": create_student_token(st), "student": st.to_dict()})
+
+
+@bp.get("/me")
+@student_required
+def me():
+    return jsonify({"success": True, "student": g.student.to_dict(), "unread": _unread(g.student)})
+
+
+@bp.get("/meta")
+@student_required
+def meta():
+    s = AppSetting.get()
+    st = g.student
+    a10 = (Application.query.filter_by(student_id=st.id, form_type="10", status="approved")
+           .order_by(Application.approved_at.desc()).first())
+    return jsonify({
+        "success": True,
+        "settings": s.to_dict(private=False),
+        "departments": [x.to_dict() for x in Department.query.order_by(Department.name)],
+        "clubs": [c.to_dict() for c in Club.query.filter_by(is_active=True).order_by(Club.name)],
+        "levels": FormOption.names("education_level"),
+        "prefixes": [p for p in FormOption.names("prefix") if p in ("นาย", "นางสาว", "นาง")] or ["นาย", "นางสาว"],
+        "provinces": [p.name_th for p in Province.query.order_by(Province.name_th)],
+        "news": _news(6),
+        "avt_no": a10.reg_no() if a10 else "",
+    })
+
+
+@bp.put("/profile")
+@student_required
+def save_profile():
+    st, d = g.student, request.get_json(silent=True) or {}
+    errors = {}
+    for k, ln in PROFILE_FIELDS.items():
+        if k == "major_name" or k not in d:
+            continue
+        v = clean_str(d.get(k), ln)
+        if k in ("student_code", "phone", "postcode") and v:
+            v = re.sub(r"[\s-]", "", v)
+        setattr(st, k, v)
+    if not st.first_name or not st.last_name:
+        errors["first_name"] = "กรุณากรอกชื่อ–นามสกุล"
+    if "department_id" in d:
+        dep = db.session.get(Department, parse_int(d.get("department_id")) or 0)
+        st.department_id = dep.id if dep else None
+    if "birth_date" in d:
+        try:
+            st.birth_date = parse_date(d.get("birth_date"))
+        except ValidationError:
+            errors["birth_date"] = "วันเกิดไม่ถูกต้อง"
+    if "email" in d:
+        st.email = clean_str(d.get("email"), 150)
+        if st.email and not EMAIL_RE.match(st.email):
+            errors["email"] = "อีเมลไม่ถูกต้อง"
+    if "signature" in d:
+        try:
+            st.signature = clean_image(d.get("signature"))
+        except ValidationError as e:
+            errors.update(e.errors)
+    check_formats({k: getattr(st, k, None) for k in ("student_code", "phone", "postcode")}, errors)
+    if st.student_code and Student.query.filter(Student.student_code == st.student_code, Student.id != st.id).first():
+        errors["student_code"] = "รหัสนักเรียนนี้มีบัญชีอื่นใช้แล้ว"
+    if errors:
+        db.session.rollback()
+        return error(next(iter(errors.values())), 422, errors=errors)
+    db.session.commit()
+    return jsonify({"success": True, "message": "บันทึกโปรไฟล์เรียบร้อย", "student": st.to_dict()})
+
+
+@bp.put("/avatar")
+@student_required
+def save_avatar():
+    try:
+        g.student.avatar = clean_image((request.get_json(silent=True) or {}).get("avatar"), "avatar")
+    except ValidationError as e:
+        return error(str(e), 422)
+    db.session.commit()
+    return jsonify({"success": True, "student": g.student.to_dict()})
+
+
+@bp.post("/change-password")
+@student_required
+def change_password():
+    d = request.get_json(silent=True) or {}
+    if not g.student.check_password(d.get("old_password") or ""):
+        return error("รหัสผ่านปัจจุบันไม่ถูกต้อง", 422, errors={"old": "รหัสผ่านปัจจุบันไม่ถูกต้อง"})
+    new = d.get("new_password") or ""
+    if len(new) < 6:
+        return error("รหัสผ่านใหม่อย่างน้อย 6 ตัว", 422, errors={"pw": "รหัสผ่านใหม่อย่างน้อย 6 ตัว"})
+    g.student.set_password(new)
+    db.session.commit()
+    return jsonify({"success": True, "message": "เปลี่ยนรหัสผ่านเรียบร้อย"})
+
+
+@bp.get("/postal/<code>")
+@student_required
+def postal(code):
+    if not (len(code) == 5 and code.isdigit()):
+        return jsonify({"success": True, "items": []})
+    rows = Subdistrict.query.filter_by(postal_code=code).order_by(Subdistrict.name_th).limit(60).all()
+    return jsonify({"success": True, "items": [{
+        "sub_district": s.name_th, "sub_prefix": s.prefix, "district": s.district.name_th,
+        "district_prefix": s.district.prefix, "province": s.district.province.name_th} for s in rows]})
+
+
+# =====================================================================
+# ใบสมัคร
+# =====================================================================
+def _mine(aid):
+    a = db.session.get(Application, aid)
+    if not a or a.student_id != g.student.id:
+        return None
+    return a
+
+
+@bp.get("/applications")
+@student_required
+def my_apps():
+    rows = (Application.query.filter_by(student_id=g.student.id)
+            .order_by(Application.updated_at.desc(), Application.id.desc()).all())
+    return jsonify({"success": True, "items": [a.to_summary() for a in rows]})
+
+
+@bp.get("/applications/<int:aid>")
+@student_required
+def get_app(aid):
+    a = _mine(aid)
+    if not a:
+        return error("ไม่พบใบสมัคร", 404)
+    return jsonify({"success": True, "item": a.to_dict(AppSetting.get())})
+
+
+def _save_draft(a, data, is_new):
+    with db.session.no_autoflush:
+        try:
+            apply_app_data(a, data)
+        except ValidationError as e:
+            db.session.rollback()
+            return error(str(e), 422, errors=e.errors)
+    if not a.first_name or not a.last_name:
+        db.session.rollback()
+        return error("กรุณากรอกอย่างน้อย ชื่อ และ นามสกุล ก่อนบันทึกแบบร่าง", 422,
+                     errors={"first_name": "กรุณากรอกชื่อ", "last_name": "กรุณากรอกนามสกุล"})
+    if a.form_type == "06" and not a.club_id:
+        db.session.rollback()
+        return error("กรุณาเลือกชมรมวิชาชีพ", 422, errors={"club_id": "กรุณาเลือกชมรมวิชาชีพ"})
+    a.updated_at = datetime.now()
+    if is_new:
+        db.session.add(a)
+        a.add_log("สร้างและบันทึกแบบร่าง", g.student.full_name)
+    else:
+        a.add_log("แก้ไขและบันทึกแบบร่าง", g.student.full_name)
+    db.session.commit()
+    return jsonify({"success": True, "message": "บันทึกแบบร่างเรียบร้อย", "item": a.to_dict(AppSetting.get()),
+                    "missing": missing_fields(a)})
+
+
+@bp.post("/applications")
+@student_required
+def create_app():
+    d = request.get_json(silent=True) or {}
+    t = str(d.get("form_type") or "")
+    if t not in FORM_TYPES:
+        return error("แบบฟอร์มไม่ถูกต้อง")
+    a = Application(form_type=t, student_id=g.student.id, status="draft")
+    return _save_draft(a, d.get("data") or {}, True)
+
+
+@bp.put("/applications/<int:aid>")
+@student_required
+def update_app(aid):
+    a = _mine(aid)
+    if not a:
+        return error("ไม่พบใบสมัคร", 404)
+    if a.status != "draft":
+        return error("ใบสมัครนี้ยืนยันแล้ว ไม่สามารถแก้ไขได้", 409)
+    return _save_draft(a, (request.get_json(silent=True) or {}).get("data") or {}, False)
+
+
+@bp.delete("/applications/<int:aid>")
+@student_required
+def delete_app(aid):
+    a = _mine(aid)
+    if not a:
+        return error("ไม่พบใบสมัคร", 404)
+    if a.status != "draft" or a.app_no:
+        return error("ใบสมัครที่ยืนยันแล้ว (มีเลขที่ใบสมัคร) ลบไม่ได้", 409)
+    db.session.delete(a)
+    db.session.commit()
+    return jsonify({"success": True, "message": "ลบแบบร่างแล้ว"})
+
+
+@bp.post("/applications/<int:aid>/submit")
+@student_required
+def submit_app(aid):
+    a = _mine(aid)
+    if not a:
+        return error("ไม่พบใบสมัคร", 404)
+    if a.status != "draft":
+        return error("ใบสมัครนี้ยืนยันแล้ว", 409)
+    data = (request.get_json(silent=True) or {}).get("data")
+    if data:   # บันทึกข้อมูลล่าสุดก่อนยืนยัน
+        try:
+            apply_app_data(a, data)
+        except ValidationError as e:
+            db.session.rollback()
+            return error(str(e), 422, errors=e.errors)
+    errors = missing_fields(a)
+    if errors:
+        db.session.rollback()
+        return error(f"ข้อมูลยังไม่ครบถ้วน {len(errors)} รายการ: {next(iter(errors.values()))}", 422, errors=errors)
+    if not a.signature:
+        db.session.rollback()
+        return error("กรุณาลงลายมือชื่อผู้สมัครก่อนยืนยัน", 422, errors={"signature": "กรุณาลงลายมือชื่อ"})
+    s = AppSetting.get()
+    if not s.is_open(a.form_type):
+        db.session.rollback()
+        return error(f"ขณะนี้ปิดรับสมัคร แบบ {a.code} — บันทึกเป็นแบบร่างไว้ก่อนได้", 409)
+    if a.form_type == "06":
+        dup = (Application.query.filter(Application.student_id == g.student.id, Application.form_type == "06",
+                                        Application.status.in_(("submitted", "approved")),
+                                        Application.club_id == a.club_id, Application.id != a.id).first())
+        if dup:
+            db.session.rollback()
+            return error(f"คุณยืนยันการสมัครชมรมนี้แล้ว ({dup.label()})", 409, errors={"club_id": "สมัครชมรมนี้ซ้ำไม่ได้"})
+    if not a.app_no:
+        a.app_no = next_app_no(s, a.form_type)
+    now = datetime.now()
+    a.status, a.submitted_at, a.updated_at = "submitted", now, now
+    a.return_note = None
+    a.returned_at = None
+    a.add_log("ลงลายมือชื่ออิเล็กทรอนิกส์", g.student.full_name)
+    a.add_log("ยืนยันการสมัคร (ข้อมูลถูกล็อก)", g.student.full_name)
+    activity(g.student.full_name, f"ยื่นใบสมัคร {a.code} เลขที่ {a.app_no}")
+    db.session.commit()
+    return jsonify({"success": True, "message": f"ยืนยันการสมัครสำเร็จ {a.label()}", "item": a.to_dict(s)})
+
+
+# =====================================================================
+# การแจ้งเตือน
+# =====================================================================
+@bp.get("/notifications")
+@student_required
+def notifications():
+    rows = (Notification.query.filter_by(student_id=g.student.id).order_by(Notification.created_at.desc())
+            .limit(30).all())
+    return jsonify({"success": True, "items": [n.to_dict() for n in rows], "unread": _unread(g.student)})
+
+
+@bp.post("/notifications/read")
+@student_required
+def read_notifications():
+    nid = parse_int((request.get_json(silent=True) or {}).get("id"))
+    q = Notification.query.filter_by(student_id=g.student.id, is_read=False)
+    if nid:
+        q = q.filter_by(id=nid)
+    q.update({Notification.is_read: True})
+    db.session.commit()
+    return jsonify({"success": True, "unread": _unread(g.student)})

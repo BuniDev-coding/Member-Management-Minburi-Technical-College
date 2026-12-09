@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>ตั้งค่าระบบ | ระบบบริหารจัดการสมาชิกองค์การนักวิชาชีพในอนาคตแห่งประเทศไทย วิทยาลัยเทคนิคมีนบุรี</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/png" href="img/avt-favicon.png">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/avt-paper.css">
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <aside id="sidebar"></aside>
+    <main class="main">
+      <header id="header"></header>
+      <section class="content">
+        <div class="card">
+          <div class="card-head"><div class="card-title">ตั้งค่าการรับสมัครออนไลน์<div class="card-sub">ควบคุมหน้าบ้าน (student.html) และข้อมูลนายทะเบียนที่ใช้ลงนามในแบบฟอร์ม</div></div>
+            <a class="btn" href="student.html" target="_blank" rel="noopener">เปิดหน้าบ้าน</a></div>
+          <form id="setForm" class="form-grid" novalidate autocomplete="off"><div class="col-12 loading"><span class="spinner"></span>กำลังโหลดข้อมูล...</div></form>
+        </div>
+        <div class="card">
+          <div class="card-head"><div class="card-title">บันทึกการใช้งาน<div class="card-sub">200 รายการล่าสุด ทั้งหน้าบ้านและการพิจารณาใบสมัคร</div></div>
+            <button class="btn btn-light" id="btnClearLog"></button></div>
+          <div class="table-wrap" style="max-height:480px;overflow:auto"><table class="table">
+            <thead><tr><th>เวลา</th><th>ผู้ใช้งาน</th><th>รายการ</th></tr></thead>
+            <tbody id="logBody"></tbody>
+          </table></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="js/layout.js"></script>
+  <script src="js/avt-paper.js"></script>
+  <script src="js/application-settings.js"></script>
+</body>
+</html>

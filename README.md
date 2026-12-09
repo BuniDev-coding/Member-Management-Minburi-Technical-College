@@ -3,8 +3,10 @@
 
 > 📘 **สำหรับคู่มือการใช้งานระบบฉบับเต็ม:** ดูได้ที่ **[คู่มือการใช้งานระบบ (docs/USER-MANUAL.md)](docs/USER-MANUAL.md)** สำหรับเจ้าหน้าที่และผู้ดูแลระบบ
 
-ระบบ Admin สำหรับเจ้าหน้าที่เท่านั้น ไม่มีหน้าเว็บสาธารณะ ข้อมูลและรูปภาพสมาชิกเปิดดูได้ผ่านระบบหลัง Login เท่านั้น
-(แม้แต่ไฟล์รูปภาพก็ต้องมี token จึงจะเปิดได้)
+ระบบหลังบ้านสำหรับเจ้าหน้าที่ ข้อมูลและรูปภาพสมาชิกเปิดดูได้ผ่านระบบหลัง Login เท่านั้น
+(แม้แต่ไฟล์รูปภาพก็ต้องมี token จึงจะเปิดได้) และมี **หน้าบ้านสำหรับนักเรียน นักศึกษา** (`student.html`)
+สำหรับสมัครสมาชิก อวท. ออนไลน์ — กรอกใบสมัคร อวท.๑๐ / อวท.๐๖ ลงลายมือชื่ออิเล็กทรอนิกส์ ดูตัวอย่างแบบฟอร์มจริง
+และติดตามผล โดยเจ้าหน้าที่พิจารณา อนุมัติ และขึ้นทะเบียนสมาชิกได้จากหลังบ้าน (นักเรียนเข้าถึง API หลังบ้านไม่ได้)
 
 | ส่วน | เทคโนโลยี |
 |---|---|
@@ -109,19 +111,21 @@ waitress-serve --host=0.0.0.0 --port=5000 app:app
 ```
 managemember/
 ├─ frontend/
-│  ├─ index.html            หน้า Login
-│  ├─ dashboard.html        Dashboard (สถิติ กราฟ ตารางสมาชิก การ์ดสรุปตำแหน่ง)
-│  ├─ members.html          จัดการสมาชิก (ตาราง เรียง/กรอง ลบหลายรายการ ตรวจสอบ)
-│  ├─ member-form.html      รับสมาชิก / แก้ไขสมาชิก
-│  ├─ search.html           สืบค้นข้อมูลสมาชิก
-│  ├─ member-view.html      ดูประวัติสมาชิกตามรูปแบบที่เลือก
-│  ├─ positions.html        จัดการตำแหน่ง + แผนกวิชา
-│  ├─ years.html            จัดการปีการศึกษา + ดูสมาชิกแยกตามปี
-│  ├─ registration-settings.html  ตั้งค่าข้อมูลการสมัคร (ตัวเลือกดรอปดาวน์ + จังหวัด/อำเภอ/ตำบล/รหัสไปรษณีย์)
-│  ├─ reports.html          รายงาน + ส่งออก Excel / PDF
-│  ├─ users.html            จัดการผู้ใช้งาน สิทธิ์ และสำรองข้อมูล
-│  ├─ css/  style.css, profile-templates.css
-│  └─ js/   api.js, auth.js, layout.js, member-table.js และไฟล์ JS แยกตามหน้า
+│  ├─ index.html            หน้าเข้าสู่ระบบ: เลือก "นักเรียน นักศึกษา" (เข้าสู่ระบบ/สมัครใช้งาน) หรือ "เจ้าหน้าที่" (เข้าสู่ระบบเท่านั้น)
+│  ├─ student.html          หน้าบ้านนักเรียน: หน้าหลัก การรับสมัคร แบบ อวท.10 แบบ อวท.06 ประวัติการสมัคร โปรไฟล์
+│  ├─ dashboard.html        แดชบอร์ด (ใบสมัครรอพิจารณา สมาชิก 10/06 กราฟรายเดือน สรุปตามสาขา/ชมรม)
+│  ├─ applications.html     ใบสมัคร / พิจารณา (อนุมัติหลายรายการ ส่งออก CSV พิมพ์)
+│  ├─ application-view.html พิจารณาใบสมัคร (อนุมัติ/ไม่อนุมัติ/ส่งกลับ/บันทึกของเจ้าหน้าที่)
+│  ├─ members.html          ทะเบียนสมาชิก — ใบสมัครที่อนุมัติแล้ว แยกแท็บ อวท.10 / อวท.06
+│  ├─ students.html         นักเรียน / ผู้ใช้งาน (บัญชีหน้าบ้าน)
+│  ├─ clubs.html            สาขาวิชา & ชมรมวิชาชีพ
+│  ├─ news.html             ประกาศข่าวสาร ที่แสดงในหน้าบ้าน
+│  ├─ reports.html          รายงานสรุป (ตามสาขาวิชา ระดับชั้น ชมรม) + ส่งออก CSV
+│  ├─ application-settings.html  ตั้งค่าระบบ: เปิด/ปิดรับสมัคร นายทะเบียน เลขที่เอกสาร บันทึกการใช้งาน
+│  ├─ users.html            บัญชีเจ้าหน้าที่ สิทธิ์ และสำรองข้อมูล
+│  ├─ css/  style.css, avt-paper.css (แบบฟอร์ม อวท. + หน้าบ้าน)
+│  └─ js/   api.js, auth.js, layout.js, avt-paper.js (วาดแบบฟอร์ม อวท.10/06),
+│           student-app.js (หน้าบ้าน) และไฟล์ JS แยกตามหน้า
 ├─ backend/
 │  ├─ app.py                สร้าง Flask app, ลงทะเบียน API, เสิร์ฟ frontend
 │  ├─ config.py             อ่านค่าตั้งค่าจากไฟล์ .env
@@ -158,6 +162,12 @@ managemember/
 | `member_educations` | ประวัติการศึกษา |
 | `member_activities` | ผลงาน/รางวัล, กิจกรรม, ประวัติการทำงาน |
 | `member_images` | รูปภาพประกอบ |
+| `students` | บัญชีนักเรียนหน้าบ้าน + โปรไฟล์ + ลายมือชื่อประจำตัว |
+| `applications` | ใบสมัครออนไลน์ อวท.10 / อวท.06 (ข้อมูล ณ วันที่สมัคร ลายมือชื่อ บันทึกของเจ้าหน้าที่ สถานะ) |
+| `application_logs` | ความเคลื่อนไหวของใบสมัคร |
+| `clubs` | ชมรมวิชาชีพ ประธาน ครูที่ปรึกษา |
+| `notifications` / `news` | การแจ้งเตือนนักเรียน / ประกาศข่าวสาร |
+| `app_settings` / `activity_logs` | ตั้งค่าการรับสมัคร (1 แถว) / บันทึกการใช้งาน |
 
 **กติกาสำคัญ**
 - เลขสมาชิก 10 หลัก ห้ามซ้ำ — ตรวจ 3 ชั้น: JavaScript (รูปแบบ + ถามเซิร์ฟเวอร์แบบทันที), Python, และฐานข้อมูล (`UNIQUE` + `CHECK`)
@@ -185,7 +195,7 @@ managemember/
 | GET | `/api/dashboard?year_id=` | สถิติรวม, จำนวนต่อปี, ต่อตำแหน่ง, ต่อสถานะ/แผนก, ข้อมูลไม่ครบ |
 | GET | `/api/meta` | ปีการศึกษา ตำแหน่ง แผนก สถานะ ระดับชั้น รูปแบบการแสดงผล |
 
-### สมาชิก (สิทธิ์ `members.view` / `members.edit` / `members.delete`)
+### ทะเบียนสมาชิกเดิม (API เดิม ไม่มีหน้าจอแล้ว · สิทธิ์ `members.view` / `members.edit` / `members.delete`)
 | Method | Path | คำอธิบาย |
 |---|---|---|
 | GET | `/api/members` | รายการ/สืบค้น: `q, name, member_no, year_id, position_id, department_id, status, level, incomplete, sort, order, page, per_page` |
@@ -213,7 +223,7 @@ managemember/
 }
 ```
 
-### ตั้งค่า (แก้ไขต้องมีสิทธิ์ `settings`)
+### ตั้งค่า (แก้ไขต้องมีสิทธิ์ `settings` · หน้าจอใช้เฉพาะ `/api/departments` ในหน้า "สาขาวิชา & ชมรม")
 | Method | Path | คำอธิบาย |
 |---|---|---|
 | GET / POST | `/api/positions` | รายการ (พร้อมจำนวนในปี `?year_id=`) / เพิ่ม |
@@ -229,7 +239,7 @@ managemember/
 | GET / POST | `/api/address/provinces` · `districts` · `subdistricts` | รายการ / เพิ่ม จังหวัด อำเภอ ตำบล (ตำบลมีรหัสไปรษณีย์) |
 | PUT / DELETE | `/api/address/provinces/<id>` · `districts/<id>` · `subdistricts/<id>` | แก้ไข / ลบ |
 
-### รายงาน (สิทธิ์ `reports`)
+### รายงานทะเบียนเดิม (API เดิม · สิทธิ์ `reports`) — รายงานสรุปปัจจุบันใช้ `/api/applications/summary`
 | Method | Path | คำอธิบาย |
 |---|---|---|
 | GET | `/api/reports/members?year_id=&position_id=&department_id=&status=&format=json\|xlsx\|pdf` | รายงานรายชื่อ / ส่งออกไฟล์ |
@@ -245,6 +255,31 @@ managemember/
 | GET / DELETE | `/api/backups/<name>` | ดาวน์โหลด / ลบไฟล์สำรอง |
 | GET | `/api/files/<path>?token=` | เปิดรูปภาพที่อัปโหลด (ต้องมี token) |
 
+### หน้าบ้านนักเรียน (`/api/portal`, token แยกจากเจ้าหน้าที่)
+| Method | Path | คำอธิบาย |
+|---|---|---|
+| GET | `/api/portal/public` | สถานะเปิดรับสมัคร + ประกาศที่ปักหมุด (ไม่ต้อง Login) |
+| POST | `/api/portal/register` / `/api/portal/login` | สมัครใช้งาน / เข้าสู่ระบบ |
+| GET | `/api/portal/me` / `/api/portal/meta` | บัญชี + แจ้งเตือนที่ยังไม่อ่าน / ข้อมูลประกอบฟอร์ม |
+| PUT | `/api/portal/profile` / `/api/portal/avatar` | บันทึกโปรไฟล์ (รวมลายเซ็น) / รูปโปรไฟล์ |
+| GET / POST | `/api/portal/applications` | ใบสมัครของฉัน / สร้างแบบร่าง |
+| GET / PUT / DELETE | `/api/portal/applications/<id>` | ดู / แก้ไขแบบร่าง / ลบแบบร่าง |
+| POST | `/api/portal/applications/<id>/submit` | ยืนยันการสมัคร (ล็อกข้อมูล ออกเลขที่) |
+| GET / POST | `/api/portal/notifications` / `.../read` | การแจ้งเตือน / อ่านแล้ว |
+
+### ใบสมัครออนไลน์ (สิทธิ์ `applications`)
+| Method | Path | คำอธิบาย |
+|---|---|---|
+| GET | `/api/applications` | รายการ + จำนวนแยกสถานะ (`status`, `type`, `major`, `club`, `q`) |
+| GET | `/api/applications/stats` / `summary` / `export` | สถิติ Dashboard / สรุปตามสาขา-ระดับชั้น / CSV |
+| GET / DELETE | `/api/applications/<id>` | ดู (พร้อมเลขทะเบียนที่เสนอ) / ลบ |
+| POST | `/api/applications/<id>/approve` `reject` `return` `unapprove` `reconsider` `leave` | การพิจารณา |
+| POST | `/api/applications/bulk-approve` | อนุมัติหลายรายการ `{ids}` |
+| PUT | `/api/applications/<id>/officer` / `note` | บันทึกของเจ้าหน้าที่ / หมายเหตุภายใน |
+| GET / POST / PUT / DELETE | `/api/clubs`, `/api/news`, `/api/students` | ชมรม / ประกาศ / บัญชีนักเรียน (`/api/students/<id>/reset-password`) |
+| GET / PUT | `/api/app-settings` | ตั้งค่าการรับสมัคร (สิทธิ์ `applications` หรือ `settings`) |
+| GET / DELETE | `/api/activity-logs` | บันทึกการใช้งาน |
+
 ### สิทธิ์การเข้าถึง
 
 | สิทธิ์ | superadmin | admin | staff |
@@ -252,32 +287,20 @@ managemember/
 | `members.view` ดู/สืบค้น | ✓ | ✓ | ✓ |
 | `members.edit` เพิ่ม/แก้ไข | ✓ | ✓ | |
 | `members.delete` ลบ | ✓ | ✓ | |
-| `settings` ตำแหน่ง/ปี/แผนก | ✓ | ✓ | |
+| `settings` ตั้งค่าระบบ / สาขาวิชา | ✓ | ✓ | |
 | `reports` รายงาน | ✓ | ✓ | ✓ |
 | `backup` สำรองข้อมูล | ✓ | ✓ | |
 | `users` จัดการผู้ใช้ | ✓ | | |
+| `applications` ใบสมัครออนไลน์/ชมรม/ประกาศ/บัญชีนักเรียน | ✓ | ✓ | |
 
-สิทธิ์ข้างต้นเป็นค่าเริ่มต้น ปรับรายบุคคลได้ในหน้า "ผู้ใช้งาน"
-
----
-
-## 6. รูปแบบการแสดงประวัติสมาชิก
-
-เลือกได้ในฟอร์มสมาชิก หรือในหน้าดูประวัติ (ปุ่ม "ใช้รูปแบบนี้เป็นค่าหลัก") — CSS แยกแต่ละแบบใน [frontend/css/profile-templates.css](frontend/css/profile-templates.css)
-
-| รูปแบบ | เนื้อหา |
-|---|---|
-| **Profile Card** | รูปภาพ ชื่อ ตำแหน่ง เลขสมาชิก แผนก ช่องทางติดต่อ |
-| **Biography** | รูปภาพขนาดใหญ่ + ประวัติส่วนตัว ข้อมูลบุคคล ไทม์ไลน์การศึกษา |
-| **Executive Profile** | สำหรับประธาน/รองประธาน: แบนเนอร์ วิสัยทัศน์ ประวัติตำแหน่ง ผลงาน กิจกรรม |
-| **Portfolio** | ประวัติ ความสามารถ การ์ดผลงาน/กิจกรรม (กรองตามประเภท) และแกลเลอรีรูปภาพ |
+สิทธิ์ข้างต้นเป็นค่าเริ่มต้น ปรับรายบุคคลได้ในหน้า "บัญชีเจ้าหน้าที่"
 
 ---
 
-## 7. หมายเหตุ
+## 6. หมายเหตุ
 
-- **ฟอร์มปี 90**: ฟิลด์ข้อมูลสมาชิกออกแบบตามแบบฟอร์มใบสมัครสมาชิกทั่วไปขององค์การนักวิชาชีพในอนาคตแห่งประเทศไทย (ข้อมูลส่วนตัว ติดต่อ ผู้ปกครอง การศึกษา) หากแบบฟอร์มจริงมีช่องเพิ่มเติม เพิ่มคอลัมน์ใน `backend/models/member.py`, `SIMPLE_FIELDS` ใน `backend/routes/members.py` และช่องกรอกใน `frontend/js/member-form.js`
+- **ระบบเหลือเฉพาะแบบ อวท.10 และ อวท.06**: หน้าจอรับสมาชิกใหม่ ตำแหน่ง คณะกรรมการ (อวท.09) การเลือกตั้ง (อวท.08) และปีการศึกษา ถูกนำออกจากหน้าจอแล้ว ตาราง/API เดิม (`members`, `positions`, `academic_years` ฯลฯ) ยังเก็บไว้เพื่อไม่ให้ข้อมูลเก่าสูญหาย และใบสมัคร อวท.10 ที่อนุมัติยังเชื่อมกับตาราง `members` ตามเดิม
 - เปิดหน้าเว็บผ่าน Flask (พอร์ต 5000) เพื่อใช้ origin เดียวกัน หากเปิดผ่าน VS Code Live Server (พอร์ต 5500) ระบบจะเรียก API ที่ `http://127.0.0.1:5000` ให้อัตโนมัติ
-- Chart.js และฟอนต์ Google โหลดจาก CDN ถ้าเครื่องออฟไลน์ Dashboard จะแสดงเป็นตารางแทนกราฟ
+- Chart.js และฟอนต์ Google โหลดจาก CDN ถ้าเครื่องออฟไลน์ แดชบอร์ดจะแสดงเป็นแท่งแนวนอนแทนกราฟ
 - PDF ใช้ฟอนต์ใน `backend/fonts/` (Sarabun) ถ้าไม่มีจะใช้ฟอนต์ไทยของระบบ (Leelawadee/Tahoma บน Windows, Noto Sans Thai/Loma บน Linux)
 # Member-Management-Minburi-Technical-College

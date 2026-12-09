@@ -5,7 +5,7 @@ from functools import wraps
 import jwt
 from flask import current_app, g, jsonify, request
 
-from models import db, User
+from models import db, User, Student
 
 
 def create_token(user: User) -> str:
@@ -14,6 +14,7 @@ def create_token(user: User) -> str:
         "sub": str(user.id),
         "username": user.username,
         "role": user.role,
+        "typ": "staff",
         "iat": now,
         "exp": now + current_app.config["JWT_EXPIRES"],
     }
@@ -48,6 +49,8 @@ def login_required(fn):
             return error("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่", 401)
         except jwt.InvalidTokenError:
             return error("Token ไม่ถูกต้อง", 401)
+        if payload.get("typ") == "student":   # token ของนักเรียนใช้กับ API หลังบ้านไม่ได้
+            return error("กรุณาเข้าสู่ระบบด้วยบัญชีเจ้าหน้าที่", 401)
         user = db.session.get(User, int(payload["sub"]))
         if not user or not user.is_active:
             return error("บัญชีผู้ใช้ถูกระงับหรือไม่มีอยู่", 401)
@@ -67,3 +70,36 @@ def permission_required(*perms):
             return fn(*args, **kwargs)
         return wrapper
     return decorator
+
+
+# =====================================================================
+# นักเรียน (หน้าบ้าน) — token แยกประเภท typ=student
+# =====================================================================
+def create_student_token(student: Student) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {"sub": str(student.id), "username": student.username, "typ": "student", "iat": now,
+               "exp": now + current_app.config["JWT_EXPIRES"]}
+    return jwt.encode(payload, current_app.config["SECRET_KEY"], algorithm=current_app.config["JWT_ALGORITHM"])
+
+
+def student_required(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        header = request.headers.get("Authorization", "")
+        token = header[7:].strip() if header.startswith("Bearer ") else None
+        if not token:
+            return error("กรุณาเข้าสู่ระบบ", 401)
+        try:
+            payload = decode_token(token)
+        except jwt.ExpiredSignatureError:
+            return error("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่", 401)
+        except jwt.InvalidTokenError:
+            return error("Token ไม่ถูกต้อง", 401)
+        if payload.get("typ") != "student":
+            return error("กรุณาเข้าสู่ระบบด้วยบัญชีนักเรียน", 401)
+        st = db.session.get(Student, int(payload["sub"]))
+        if not st or not st.is_active:
+            return error("บัญชีนี้ถูกระงับหรือถูกลบ กรุณาติดต่อนายทะเบียนองค์การ", 401)
+        g.student = st
+        return fn(*args, **kwargs)
+    return wrapper

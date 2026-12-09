@@ -84,7 +84,7 @@ def _position_from(p: Position, data):
     p.level = parse_int(data.get("level")) or 99
     p.is_executive = parse_bool(data.get("is_executive", False))
     p.is_committee = parse_bool(data.get("is_committee", False))
-    p.color = clean_str(data.get("color"), 20) or "#1F4FB5"
+    p.color = clean_str(data.get("color"), 20) or "#991B1B"
     p.description = clean_str(data.get("description"))
 
 
@@ -215,8 +215,11 @@ def delete_year(yid):
 @bp.get("/departments")
 @login_required
 def list_departments():
+    from models import Student
     counts = dict(db.session.query(Member.department_id, func.count(Member.id)).group_by(Member.department_id).all())
-    items = [{**d.to_dict(), "member_count": counts.get(d.id, 0)} for d in Department.query.order_by(Department.name)]
+    studs = dict(db.session.query(Student.department_id, func.count(Student.id)).group_by(Student.department_id).all())
+    items = [{**d.to_dict(), "member_count": counts.get(d.id, 0), "student_count": studs.get(d.id, 0)}
+             for d in Department.query.order_by(Department.name)]
     return jsonify({"success": True, "items": items})
 
 
@@ -229,7 +232,7 @@ def _dept_from(d: Department, data):
 
 
 @bp.post("/departments")
-@permission_required("settings")
+@permission_required("settings", "applications")
 def create_department():
     d = Department()
     try:
@@ -242,7 +245,7 @@ def create_department():
 
 
 @bp.put("/departments/<int:did>")
-@permission_required("settings")
+@permission_required("settings", "applications")
 def update_department(did):
     d = db.get_or_404(Department, did, description="ไม่พบแผนกวิชา")
     try:
@@ -253,12 +256,16 @@ def update_department(did):
 
 
 @bp.delete("/departments/<int:did>")
-@permission_required("settings")
+@permission_required("settings", "applications")
 def delete_department(did):
     d = db.get_or_404(Department, did, description="ไม่พบแผนกวิชา")
+    from models import Student
     used = Member.query.filter_by(department_id=did).count()
     if used:
-        return error(f"ลบไม่ได้ เนื่องจากมีสมาชิกในแผนกนี้ {used} คน", 409)
+        return error(f"ลบไม่ได้ เนื่องจากมีสมาชิกในสาขาวิชานี้ {used} คน", 409)
+    studs = Student.query.filter_by(department_id=did).count()
+    if studs:
+        return error(f"ลบไม่ได้ เนื่องจากมีนักเรียนในสาขาวิชานี้ {studs} คน", 409)
     db.session.delete(d)
     db.session.commit()
     return jsonify({"success": True, "message": "ลบแผนกวิชาแล้ว"})

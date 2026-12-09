@@ -103,7 +103,7 @@
     size(b) { return b > 1048576 ? (b / 1048576).toFixed(2) + ' MB' : (b / 1024).toFixed(1) + ' KB'; },
   };
 
-  const AVATAR_COLORS = ['#1F4FB5', '#13306B', '#0F8A78', '#B5651D', '#5B6B85', '#2E6FD8', '#8A3B52', '#3B7A57'];
+  const AVATAR_COLORS = ['#991B1B', '#7A1414', '#0F8A78', '#B5651D', '#5B6B85', '#2E6FD8', '#8A3B52', '#3B7A57'];
   function avatar(m, cls = '') {
     const name = m.first_name || m.full_name || m.name || '?';
     const color = AVATAR_COLORS[(m.id || name.charCodeAt(0)) % AVATAR_COLORS.length];
@@ -399,17 +399,15 @@
   // Layout
   // ---------------------------------------------------------------------
   const MENU = [
-    { key: 'dashboard', label: 'Dashboard', href: 'dashboard.html', icon: 'dashboard' },
-    { key: 'members', label: 'สมาชิก', href: 'members.html', icon: 'users', perm: 'members.view' },
-    { key: 'member-form', label: 'รับสมาชิก', href: 'member-form.html', icon: 'userPlus', perm: 'members.edit' },
-    { key: 'search', label: 'สืบค้น', href: 'search.html', icon: 'search', perm: 'members.view' },
-    { key: 'positions', label: 'ตำแหน่ง', href: 'positions.html', icon: 'award' },
-    { key: 'committee', label: 'คณะกรรมการ (อวท.09)', href: 'committee.html', icon: 'briefcase', perm: 'members.view' },
-    { key: 'elections', label: 'การเลือกตั้ง (อวท.08)', href: 'elections.html', icon: 'checkCircle', perm: 'members.view' },
-    { key: 'years', label: 'ปีการศึกษา', href: 'years.html', icon: 'calendar' },
-    { key: 'registration-settings', label: 'ตั้งค่าข้อมูลการสมัคร', href: 'registration-settings.html', icon: 'sliders', perm: 'settings' },
-    { key: 'reports', label: 'รายงาน', href: 'reports.html', icon: 'report', perm: 'reports' },
-    { key: 'users', label: 'ผู้ใช้งาน', href: 'users.html', icon: 'shield', perms: ['users', 'backup'] },
+    { key: 'dashboard', label: 'แดชบอร์ด', href: 'dashboard.html', icon: 'dashboard' },
+    { key: 'applications', label: 'ใบสมัคร / พิจารณา', href: 'applications.html', icon: 'mail', perm: 'applications' },
+    { key: 'members', label: 'ทะเบียนสมาชิก (อวท.10 / อวท.06)', href: 'members.html', icon: 'award', perm: 'applications' },
+    { key: 'students', label: 'นักเรียน / ผู้ใช้งาน', href: 'students.html', icon: 'users', perm: 'applications' },
+    { key: 'clubs', label: 'สาขาวิชา & ชมรม', href: 'clubs.html', icon: 'book', perm: 'applications' },
+    { key: 'news', label: 'ประกาศข่าวสาร', href: 'news.html', icon: 'message', perm: 'applications' },
+    { key: 'reports', label: 'รายงานสรุป', href: 'reports.html', icon: 'report', perms: ['applications', 'reports'] },
+    { key: 'application-settings', label: 'ตั้งค่าระบบ', href: 'application-settings.html', icon: 'sliders', perms: ['applications', 'settings'] },
+    { key: 'users', label: 'บัญชีเจ้าหน้าที่ / สำรองข้อมูล', href: 'users.html', icon: 'shield', perms: ['users', 'backup'] },
   ];
   const ROLE_LABEL = { superadmin: 'ผู้ดูแลระบบสูงสุด', admin: 'ผู้ดูแลระบบ', staff: 'เจ้าหน้าที่' };
 
@@ -425,7 +423,7 @@
     sidebarKey = key;
     el.className = 'sidebar';
     const items = MENU.filter(m => (!m.perm || Auth.can(m.perm)) && (!m.perms || Auth.canAny(...m.perms)));
-    el.innerHTML = `<a class="brand" href="dashboard.html" title="ระบบบริหารจัดการสมาชิกองค์การนักวิชาชีพในอนาคตแห่งประเทศไทย วิทยาลัยเทคนิคมีนบุรี"><img src="img/logo.png" alt="ตราวิทยาลัยเทคนิคมีนบุรี"></a>
+    el.innerHTML = `<a class="brand" href="dashboard.html" title="ระบบบริหารจัดการสมาชิกองค์การนักวิชาชีพในอนาคตแห่งประเทศไทย วิทยาลัยเทคนิคมีนบุรี"><img src="img/avt-logo.jpg" alt="ตราองค์การนักวิชาชีพในอนาคตแห่งประเทศไทย"></a>
       <nav aria-label="เมนูหลัก">${items.map(m =>
         `<a class="nav-item ${m.key === active ? 'active' : ''}" href="${m.href}" data-tip="${m.label}" aria-label="${m.label}">${Icons[m.icon]}</a>`).join('')}
         <button class="nav-item nav-logout" data-tip="ออกจากระบบ" aria-label="ออกจากระบบ" id="btnLogout">${Icons.logout}</button>
@@ -442,7 +440,7 @@
     const u = Auth.user || {};
     el.innerHTML = `
       <h1 class="page-title">${esc(title)}${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</h1>
-      ${opts.search === false ? '<div style="flex:1"></div>' : `<form class="header-search" id="globalSearch" role="search">
+      ${opts.search !== true ? '<div style="flex:1"></div>' : `<form class="header-search" id="globalSearch" role="search">
         ${Icons.search}<input type="search" name="q" placeholder="ค้นหาสมาชิก ชื่อ-นามสกุล หรือเลขสมาชิก..." autocomplete="off" aria-label="ค้นหาสมาชิก">
       </form>`}
       <div class="header-right">
@@ -464,12 +462,12 @@
     const gs = el.querySelector('#globalSearch');
     if (gs) {
       const q = new URLSearchParams(location.search).get('q');
-      if (q && opts.active === 'search') gs.q.value = q;
+      if (q && opts.active === 'applications') gs.q.value = q;
       gs.addEventListener('submit', (e) => {
         e.preventDefault();
         const v = gs.q.value.trim();
         if (opts.onSearch) opts.onSearch(v);
-        else Nav.go('search.html' + (v ? '?q=' + encodeURIComponent(v) : ''));
+        else Nav.go('applications.html' + (v ? '?q=' + encodeURIComponent(v) : ''));
       });
     }
     const menu = el.querySelector('#profileMenu');

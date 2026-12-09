@@ -1,7 +1,7 @@
 /* หน้าจัดการผู้ใช้งาน และสำรองข้อมูล */
 (function () {
   const { esc, Fmt, toast, modal, confirm, avatar, setLoading, options } = UI;
-  Layout.init({ active: 'users', title: 'ผู้ใช้งาน', subtitle: 'บัญชี Admin สิทธิ์การเข้าถึง และการสำรองข้อมูล' });
+  Layout.init({ active: 'users', title: 'บัญชีเจ้าหน้าที่ / สำรองข้อมูล', subtitle: 'บัญชีเจ้าหน้าที่ สิทธิ์การเข้าถึง และการสำรองข้อมูล (ออกบัญชีโดยผู้ดูแลระบบสูงสุด)' });
   if (!Auth.canAny('users', 'backup')) { Auth.require('users'); return; }
 
   document.querySelectorAll('[data-icon]').forEach(e => { e.innerHTML = Icons[e.dataset.icon]; });

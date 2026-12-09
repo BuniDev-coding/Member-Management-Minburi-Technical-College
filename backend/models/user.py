@@ -9,6 +9,7 @@ ALL_PERMISSIONS = {
     "members.view": "ดู/สืบค้นข้อมูลสมาชิก",
     "members.edit": "เพิ่ม/แก้ไขสมาชิก",
     "members.delete": "ลบสมาชิก",
+    "applications": "พิจารณาใบสมัครออนไลน์ / ชมรม / ประกาศ / บัญชีนักเรียน",
     "settings": "จัดการตำแหน่ง ปีการศึกษา แผนกวิชา ข้อมูลการสมัคร",
     "reports": "ดูรายงานและส่งออกไฟล์",
     "users": "จัดการผู้ใช้งาน",
@@ -18,7 +19,7 @@ ALL_PERMISSIONS = {
 # สิทธิ์เริ่มต้นตามบทบาท (superadmin ได้ทุกสิทธิ์เสมอ)
 ROLE_PERMISSIONS = {
     "superadmin": list(ALL_PERMISSIONS),
-    "admin": ["members.view", "members.edit", "members.delete", "settings", "reports", "backup"],
+    "admin": ["members.view", "members.edit", "members.delete", "applications", "settings", "reports", "backup"],
     "staff": ["members.view", "reports"],
 }
 

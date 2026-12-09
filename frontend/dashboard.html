@@ -5,14 +5,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <title>Dashboard | ระบบบริหารจัดการสมาชิกองค์การนักวิชาชีพในอนาคตแห่งประเทศไทย วิทยาลัยเทคนิคมีนบุรี</title>
+  <title>แดชบอร์ด | ระบบบริหารจัดการสมาชิกองค์การนักวิชาชีพในอนาคตแห่งประเทศไทย วิทยาลัยเทคนิคมีนบุรี</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
     href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap"
     rel="stylesheet">
-  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="icon" type="image/png" href="img/avt-favicon.png">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/avt-paper.css">
   <script src="js/api.js"></script>
   <script src="js/auth.js"></script>
 </head>
@@ -23,63 +24,40 @@
     <main class="main">
       <header id="header"></header>
       <section class="content">
-        <div class="dash-grid">
-          <!-- คอลัมน์หลัก -->
-          <div class="dash-main">
-            <div class="flex between">
-              <div class="text-muted" id="yearInfo">ภาพรวมข้อมูลสมาชิก</div>
-              <select class="select" id="yearSelect" style="width:auto;min-width:200px;background-color:#fff"
-                aria-label="เลือกปีการศึกษา"></select>
+        <div class="card hero" id="dHero">
+          <div class="hero-row">
+            <img class="hero-av" src="img/avt-logo.jpg" alt="">
+            <div style="flex:1;min-width:220px">
+              <h2 id="hTitle">ระบบรับสมัครสมาชิก อวท.</h2>
+              <p id="hSub">ภาพรวมใบสมัคร อวท.๑๐ และ อวท.๐๖</p>
             </div>
-
-            <div class="grid grid-3" id="stats">
-              <div class="card stat-card">
-                <div class="stat-icon" id="ic1"></div>
-                <div class="stat-value" id="sTotal">–</div>
-                <div class="stat-label">สมาชิกทั้งหมด</div>
-              </div>
-              <div class="card stat-card">
-                <div class="stat-icon" id="ic2"></div>
-                <div class="stat-value" id="sYear">–</div>
-                <div class="stat-label" id="sYearLabel">สมาชิกปีการศึกษาปัจจุบัน</div>
-              </div>
-              <div class="card stat-card">
-                <div class="stat-icon" id="ic3"></div>
-                <div class="stat-value" id="sCommittee">–</div>
-                <div class="stat-label">จำนวนกรรมการ</div>
-              </div>
-            </div>
-
-            <div class="grid grid-2">
-              <div class="card">
-                <div class="card-head">
-                  <div class="card-title">จำนวนสมาชิกแต่ละปีการศึกษา</div>
-                </div>
-                <div class="chart-box"><canvas id="chartYear" role="img"
-                    aria-label="กราฟจำนวนสมาชิกแต่ละปีการศึกษา"></canvas></div>
-              </div>
-              <div class="card">
-                <div class="card-head">
-                  <div class="card-title">จำนวนสมาชิกตามตำแหน่ง</div><span class="card-sub" id="posYear"></span>
-                </div>
-                <div class="chart-box"><canvas id="chartPos" role="img" aria-label="กราฟจำนวนสมาชิกตามตำแหน่ง"></canvas>
-                </div>
-              </div>
-            </div>
-
-            <div class="card" id="memberTable"></div>
+            <a class="btn btn-gold" id="hBtn" href="applications.html?status=submitted">พิจารณาใบสมัคร</a>
           </div>
+        </div>
 
-          <!-- คอลัมน์ขวา -->
-          <aside class="dash-side">
-            <div class="alert-card" id="alertCard">
-              <div class="a-icon" id="alertIcon"></div>
-              <h3>สมาชิกที่ข้อมูลยังไม่ครบ</h3>
-              <div class="a-num" id="aIncomplete">–</div>
-              <p id="aText">กำลังตรวจสอบข้อมูล...</p>
-              <a class="btn btn-sm" href="members.html?incomplete=1">ตรวจสอบข้อมูล</a>
+        <div id="closedAlert" hidden></div>
+        <div class="grid grid-4" id="stats"></div>
+
+        <div class="dash-grid">
+          <div class="dash-main">
+            <div class="card">
+              <div class="card-head"><div class="card-title">ใบสมัครที่ยื่นรายเดือน<div class="card-sub">ย้อนหลัง 12 เดือน</div></div></div>
+              <div class="chart-box"><canvas id="chartMonth" role="img" aria-label="กราฟจำนวนใบสมัครรายเดือน"></canvas></div>
             </div>
-            <div id="posCards" style="display:contents"></div>
+            <div class="grid grid-2" id="sumRow">
+              <div class="card"><div class="card-head"><div class="card-title">สมาชิก อวท.๑๐ ตามสาขาวิชา</div></div><div class="hbar" id="barMajor"></div></div>
+              <div class="card"><div class="card-head"><div class="card-title">สมาชิกชมรม (อวท.๐๖)</div></div><div class="hbar gold" id="barClub"></div></div>
+            </div>
+          </div>
+          <aside class="dash-side">
+            <div class="card">
+              <div class="card-head" style="margin-bottom:4px"><div class="card-title">รอพิจารณา <span class="text-muted" style="font-weight:400" id="pCount">0</span></div><a class="text-sm" href="applications.html?status=submitted">ดูทั้งหมด</a></div>
+              <div id="pList"><div class="loading"><span class="spinner"></span>กำลังโหลดข้อมูล...</div></div>
+            </div>
+            <div class="card">
+              <div class="card-title" style="margin-bottom:10px">สถานะการรับสมัคร</div>
+              <div id="openInfo" class="text-sm"></div>
+            </div>
           </aside>
         </div>
       </section>
@@ -88,7 +66,7 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="js/layout.js"></script>
-  <script src="js/member-table.js"></script>
+  <script src="js/avt-paper.js"></script>
   <script src="js/dashboard.js"></script>
 </body>
 

@@ -46,9 +46,11 @@ def create_app(config_class=Config):
     from routes.address import bp as address_bp
     from routes.committee import bp as committee_bp
     from routes.elections import bp as elections_bp
+    from routes.portal import bp as portal_bp
+    from routes.applications import bp as applications_bp
 
     for bp in (auth_bp, dashboard_bp, members_bp, settings_bp, reports_bp, users_bp, backup_bp, files_bp, address_bp,
-               committee_bp, elections_bp):
+               committee_bp, elections_bp, portal_bp, applications_bp):
         app.register_blueprint(bp)
 
     # ---- สร้างตารางอัตโนมัติเมื่อรันครั้งแรก ----------------------------

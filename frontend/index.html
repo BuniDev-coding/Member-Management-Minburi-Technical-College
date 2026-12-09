@@ -11,7 +11,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap"
     rel="stylesheet">
-  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="icon" type="image/png" href="img/avt-favicon.png">
   <link rel="stylesheet" href="css/style.css">
   <script>window.PUBLIC_PAGE = true;</script>
   <script src="js/api.js"></script>
@@ -21,42 +21,96 @@
 <body>
   <div class="login-page">
     <div class="login-shell">
+      <!-- ฝั่งซ้าย: ตรา อวท. ตามแบบระบบรับสมัครสมาชิกออนไลน์ -->
       <div class="login-art">
-        <span class="circle" style="width:320px;height:320px;right:-120px;top:-110px"></span>
-        <span class="circle" style="width:200px;height:200px;left:-70px;bottom:-60px"></span>
-        <span class="circle" style="width:90px;height:90px;right:60px;bottom:120px"></span>
+        <div class="la-top" id="laCollege">วิทยาลัยเทคนิคมีนบุรี</div>
         <div>
-          <div class="logo"><img src="img/logo.png" alt="ตราวิทยาลัยเทคนิคมีนบุรี"></div>
-          <h1>ระบบบริหารจัดการสมาชิก<br>องค์การนักวิชาชีพในอนาคตแห่งประเทศไทย<br>วิทยาลัยเทคนิคมีนบุรี</h1>
-          <p class="login-en">(Membership Management System for the Association of Future Thai Professionals, Minburi Technical College)</p>
-          <p class="login-sub">สำหรับเจ้าหน้าที่ผู้ได้รับสิทธิ์เท่านั้น</p>
+          <div class="logo"><img src="img/avt-logo.jpg" alt="ตราองค์การนักวิชาชีพในอนาคตแห่งประเทศไทย"></div>
+          <h1>องค์การนักวิชาชีพ<br><span class="gold">ในอนาคตแห่งประเทศไทย</span></h1>
+          <p class="login-sub" id="laSub"></p>
+          <div class="feat" id="feat"></div>
         </div>
-        <div class="feat" id="feat"></div>
+        <div>
+          <div id="laNews"></div>
+          <div class="la-motto">“มีความรู้ดี มีฝีมือดี มีคุณธรรมดี”</div>
+        </div>
       </div>
 
-      <div class="login-form"> 
-        <h2>เข้าสู่ระบบ</h2>
-        <p class="sub">กรุณากรอกชื่อผู้ใช้และรหัสผ่านเพื่อเข้าใช้งาน</p>
-        <form id="loginForm" novalidate>
-          <div id="loginMsg" hidden></div>
-          <div class="field">
-            <label for="username">ชื่อผู้ใช้</label>
-            <div class="input-icon" id="iUser">
-              <input class="input" id="username" name="username" autocomplete="username" placeholder="ชื่อผู้ใช้"
-                required>
-            </div>
+      <div class="login-form">
+        <div class="login-mobile-head"><img src="img/avt-logo.jpg" alt=""><b>องค์การนักวิชาชีพในอนาคตแห่งประเทศไทย</b><span>วิทยาลัยเทคนิคมีนบุรี</span></div>
+        <!-- ขั้นที่ 1: เลือกประเภทผู้ใช้งาน -->
+        <div id="paneChoose">
+          <h2>ยินดีต้อนรับ</h2>
+          <p class="sub">กรุณาเลือกประเภทผู้ใช้งานเพื่อดำเนินการต่อ</p>
+          <div class="role-pick" aria-label="เลือกประเภทผู้ใช้งาน">
+            <button type="button" data-role="student"><span class="ri" id="riStudent"></span>
+              <span class="rt"><b>นักเรียน นักศึกษา</b><small>สมัครใช้งาน / เข้าสู่ระบบ เพื่อสมัครสมาชิก อวท. ออนไลน์ (อวท.๑๐ / อวท.๐๖) และติดตามผล</small></span><span class="ra" data-arrow></span></button>
+            <button type="button" data-role="staff"><span class="ri" id="riStaff"></span>
+              <span class="rt"><b>เจ้าหน้าที่</b><small>นายทะเบียน / ผู้ดูแลระบบ — เข้าสู่ระบบด้วยบัญชีที่ได้รับจากผู้ดูแลระบบสูงสุด</small></span><span class="ra" data-arrow></span></button>
           </div>
-          <div class="field">
-            <label for="password">รหัสผ่าน</label>
-            <div class="input-icon" id="iPass">
-              <input class="input" id="password" name="password" type="password" autocomplete="current-password"
-                placeholder="รหัสผ่าน" required>
-              <button type="button" class="icon-btn sm toggle-pass" id="togglePass" aria-label="แสดงรหัสผ่าน"></button>
-            </div>
+        </div>
+
+        <!-- นักเรียน นักศึกษา -->
+        <div id="paneStudent" hidden>
+          <button type="button" class="back-role" data-back></button>
+          <h2 id="stTitle">เข้าสู่ระบบ</h2>
+          <p class="sub" id="stSub">สำหรับนักเรียน นักศึกษาที่ต้องการสมัครสมาชิก อวท.</p>
+          <div class="closed-box" id="stClosed" style="margin-bottom:16px" hidden></div>
+          <div class="tabs tabs-block" role="tablist">
+            <button type="button" class="tab" data-tab="login">เข้าสู่ระบบ</button>
+            <button type="button" class="tab" data-tab="register">สมัครใช้งาน</button>
           </div>
-          <button class="btn btn-primary btn-block" type="submit" id="btnLogin">เข้าสู่ระบบ</button>
-        </form>
-        <div class="login-foot">ระบบภายในสำหรับเจ้าหน้าที่ · ข้อมูลสมาชิกไม่มีการเผยแพร่สู่สาธารณะ</div>
+          <div class="login-error" id="stMsg" hidden></div>
+          <form id="stLogin" novalidate>
+            <div class="field"><label for="s_user">ชื่อผู้ใช้งาน (Username)</label>
+              <div class="input-icon" data-ic="user"><input class="input" id="s_user" name="username" autocomplete="username" placeholder="กรอกชื่อผู้ใช้งาน"></div></div>
+            <div class="field"><label for="s_pass">รหัสผ่าน (Password)</label>
+              <div class="input-icon" data-ic="key"><input class="input" id="s_pass" name="password" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่าน">
+                <button type="button" class="icon-btn sm toggle-pass" data-toggle="s_pass" aria-label="แสดงรหัสผ่าน"></button></div></div>
+            <button class="btn btn-primary btn-block" type="submit">เข้าสู่ระบบ</button>
+            <p class="hint" style="text-align:center;margin:0">ยังไม่มีบัญชี? <a href="#" data-go="register" style="color:var(--primary);font-weight:600">สมัครใช้งานระบบ</a> · ลืมรหัสผ่านติดต่อนายทะเบียน</p>
+          </form>
+          <form id="stRegister" class="form-grid" novalidate autocomplete="off" hidden>
+            <div class="field col-4"><label for="r_prefix">คำนำหน้า <span class="req">*</span></label><select class="select" id="r_prefix" name="prefix"><option value="นาย">นาย</option><option value="นางสาว">นางสาว</option></select></div>
+            <div class="field col-8"><label for="r_first">ชื่อ <span class="req">*</span></label><input class="input" id="r_first" name="first_name"></div>
+            <div class="field col-6"><label for="r_last">นามสกุล <span class="req">*</span></label><input class="input" id="r_last" name="last_name"></div>
+            <div class="field col-6"><label for="r_code">รหัสนักเรียน นักศึกษา <span class="req">*</span></label><input class="input" id="r_code" name="student_code" inputmode="numeric" maxlength="13" placeholder="ตัวเลข 5–13 หลัก"></div>
+            <div class="field col-6"><label for="r_user">ชื่อผู้ใช้งาน <span class="req">*</span></label><input class="input" id="r_user" name="username" autocomplete="username" placeholder="a-z, 0-9 อย่างน้อย 4 ตัว"></div>
+            <div class="field col-6"><label for="r_phone">เบอร์โทรศัพท์ <span class="req">*</span></label><input class="input" id="r_phone" name="phone" inputmode="tel" maxlength="12" placeholder="0812345678"></div>
+            <div class="field col-12"><label for="r_email">อีเมล</label><input class="input" id="r_email" name="email" type="email" placeholder="name@example.com"></div>
+            <div class="field col-6"><label for="r_pw">รหัสผ่าน <span class="req">*</span></label><input class="input" id="r_pw" name="password" type="password" autocomplete="new-password" placeholder="อย่างน้อย 6 ตัว"></div>
+            <div class="field col-6"><label for="r_pw2">ยืนยันรหัสผ่าน <span class="req">*</span></label><input class="input" id="r_pw2" name="password2" type="password" autocomplete="new-password"></div>
+            <div class="field col-12"><label class="check" style="align-items:flex-start"><input type="checkbox" name="pdpa" style="margin-top:4px">
+              <span class="text-sm">ยินยอมให้องค์การฯ เก็บและใช้ข้อมูลส่วนบุคคลเพื่อการรับสมัครสมาชิก ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล (PDPA)</span></label></div>
+            <div class="col-12"><button class="btn btn-primary btn-block" type="submit">สมัครใช้งานระบบ</button></div>
+          </form>
+        </div>
+
+        <!-- เจ้าหน้าที่ -->
+        <div id="paneStaff" hidden>
+          <button type="button" class="back-role" data-back></button>
+          <h2>เข้าสู่ระบบเจ้าหน้าที่</h2>
+          <p class="sub">ระบบบริหารจัดการสมาชิกและพิจารณาใบสมัคร สำหรับเจ้าหน้าที่ผู้ได้รับสิทธิ์</p>
+          <form id="loginForm" novalidate>
+            <div id="loginMsg" hidden></div>
+            <div class="field">
+              <label for="username">ชื่อผู้ใช้</label>
+              <div class="input-icon" id="iUser">
+                <input class="input" id="username" name="username" autocomplete="username" placeholder="ชื่อผู้ใช้" required>
+              </div>
+            </div>
+            <div class="field">
+              <label for="password">รหัสผ่าน</label>
+              <div class="input-icon" id="iPass">
+                <input class="input" id="password" name="password" type="password" autocomplete="current-password" placeholder="รหัสผ่าน" required>
+                <button type="button" class="icon-btn sm toggle-pass" id="togglePass" aria-label="แสดงรหัสผ่าน"></button>
+              </div>
+            </div>
+            <button class="btn btn-primary btn-block" type="submit" id="btnLogin">เข้าสู่ระบบ</button>
+            <div class="staff-note" id="staffNote"></div>
+          </form>
+        </div>
+        <div class="login-foot" id="loginFoot"></div>
       </div>
     </div>
   </div>

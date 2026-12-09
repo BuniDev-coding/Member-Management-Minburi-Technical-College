@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>สาขาวิชา &amp; ชมรม | ระบบบริหารจัดการสมาชิกองค์การนักวิชาชีพในอนาคตแห่งประเทศไทย วิทยาลัยเทคนิคมีนบุรี</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/png" href="img/avt-favicon.png">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/avt-paper.css">
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <aside id="sidebar"></aside>
+    <main class="main">
+      <header id="header"></header>
+      <section class="content">
+        <div class="card" style="margin-bottom:20px">
+          <div class="card-head">
+            <div class="card-title">สาขาวิชา<div class="card-sub">ใช้เป็นตัวเลือกในโปรไฟล์และใบสมัครของนักเรียน และใช้จัดกลุ่มในรายงานสรุป</div></div>
+            <button class="btn btn-primary" id="btnAddDep"></button>
+          </div>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>รหัส</th><th>ชื่อสาขาวิชา</th><th class="num">นักเรียนในระบบ</th><th class="num">ชมรม</th><th class="col-act"></th></tr></thead>
+            <tbody id="depBody"><tr><td colspan="5"><div class="loading"><span class="spinner"></span>กำลังโหลดข้อมูล...</div></td></tr></tbody>
+          </table></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">ชมรมวิชาชีพ<div class="card-sub">นักเรียนเลือกชมรมได้ในใบสมัคร อวท.๐๖ · ประธานและครูที่ปรึกษาจะถูกใส่ในแบบฟอร์มตอนอนุมัติ</div></div>
+            <button class="btn btn-primary" id="btnAddClub"></button>
+          </div>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>ชื่อชมรม</th><th>ประธานชมรม</th><th>ครูที่ปรึกษา</th><th class="num">สมาชิก</th><th class="num">รอพิจารณา</th><th>สถานะ</th><th class="col-act"></th></tr></thead>
+            <tbody id="clubBody"><tr><td colspan="7"><div class="loading"><span class="spinner"></span>กำลังโหลดข้อมูล...</div></td></tr></tbody>
+          </table></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="js/layout.js"></script>
+  <script src="js/avt-paper.js"></script>
+  <script src="js/clubs.js"></script>
+</body>
+</html>

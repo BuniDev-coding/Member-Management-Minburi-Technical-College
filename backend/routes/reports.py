@@ -116,14 +116,14 @@ def _excel(rows, title, year_id):
     wb = Workbook()
     ws = wb.active
     ws.title = "รายชื่อสมาชิก"
-    thin = Side(style="thin", color="C9D7F0")
+    thin = Side(style="thin", color="F1C9C4")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
-    head_fill = PatternFill("solid", fgColor="1F4FB5")
+    head_fill = PatternFill("solid", fgColor="991B1B")
     font = "TH Sarabun New"
 
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=len(COLUMNS))
     ws["A1"] = current_app.config["ORG_NAME"]
-    ws["A1"].font = Font(name=font, size=18, bold=True, color="1F4FB5")
+    ws["A1"].font = Font(name=font, size=18, bold=True, color="991B1B")
     ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(COLUMNS))
     ws["A2"] = title
     ws["A2"].font = Font(name=font, size=16, bold=True)
@@ -147,7 +147,7 @@ def _excel(rows, title, year_id):
             if key in ("no", "member_no", "academic_year", "education_level", "status_label"):
                 cell.alignment = Alignment(horizontal="center")
             if i % 2:
-                cell.fill = PatternFill("solid", fgColor="F2F6FC")
+                cell.fill = PatternFill("solid", fgColor="FCF6F5")
     for col, w in enumerate([8, 15, 30, 16, 26, 11, 12, 12, 14], 1):
         ws.column_dimensions[get_column_letter(col)].width = w
     ws.freeze_panes = "A6"
@@ -157,7 +157,7 @@ def _excel(rows, title, year_id):
     ws2 = wb.create_sheet("สรุปตามตำแหน่ง")
     headers = ["แผนกวิชา"] + s["positions"] + ["รวม"]
     ws2.append([title.replace("รายงานรายชื่อสมาชิก", "สรุปจำนวนสมาชิก")])
-    ws2["A1"].font = Font(name=font, size=16, bold=True, color="1F4FB5")
+    ws2["A1"].font = Font(name=font, size=16, bold=True, color="991B1B")
     ws2.append([])
     ws2.append(headers)
     for col in range(1, len(headers) + 1):
@@ -201,7 +201,7 @@ def _pdf(rows, title):
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=12 * mm, rightMargin=12 * mm,
                             topMargin=12 * mm, bottomMargin=14 * mm, title=title)
-    purple = colors.HexColor("#1F4FB5")
+    purple = colors.HexColor("#991B1B")
     st_title = ParagraphStyle("t", fontName=bold, fontSize=16, leading=24, alignment=1, textColor=purple)
     st_sub = ParagraphStyle("s", fontName=bold, fontSize=13, leading=20, alignment=1)
     st_info = ParagraphStyle("i", fontName=regular, fontSize=10, leading=15, alignment=1, textColor=colors.grey)
@@ -231,8 +231,8 @@ def _pdf(rows, title):
         ("ALIGN", (0, 1), (1, -1), "CENTER"),
         ("ALIGN", (5, 1), (7, -1), "CENTER"),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#C9D7F0")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F2F6FC")]),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#F1C9C4")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FCF6F5")]),
         ("TOPPADDING", (0, 0), (-1, -1), 4),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]))
