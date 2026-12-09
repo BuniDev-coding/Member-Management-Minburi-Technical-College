@@ -19,6 +19,7 @@
     edit: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
     trash: svg('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>'),
     filter: svg('<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>'),
+    menu: svg('<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>'),
     eye: svg('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'),
     bell: svg('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>'),
     alert: svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'),
@@ -459,6 +460,7 @@
           </div>
         </div>
       </div>`;
+    MobileNav.mount(el);
     const gs = el.querySelector('#globalSearch');
     if (gs) {
       const q = new URLSearchParams(location.search).get('q');
@@ -501,6 +503,41 @@
         toast(r.message);
       },
     });
+  }
+
+  // ---------------------------------------------------------------------
+  // เมนูแฮมเบอร์เกอร์บนจอเล็ก: ปุ่มที่หัวหน้าเปิด Sidebar เป็นลิ้นชักด้านซ้าย
+  // ใช้ร่วมกันทั้งหลังบ้าน (Layout) และหน้าบ้านนักเรียน (student-app.js)
+  // ---------------------------------------------------------------------
+  const MobileNav = {
+    mount(header) {
+      if (!header || header.querySelector('.menu-toggle')) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'icon-btn menu-toggle';
+      b.setAttribute('aria-label', 'เปิดเมนู'); b.setAttribute('aria-controls', 'sidebar');
+      b.setAttribute('aria-expanded', String(document.body.classList.contains('nav-open')));
+      b.innerHTML = Icons.menu;
+      header.prepend(b);
+      if (!document.querySelector('.nav-backdrop')) {
+        const bd = document.createElement('div'); bd.className = 'nav-backdrop';
+        document.body.appendChild(bd);
+      }
+    },
+    set(open) {
+      document.body.classList.toggle('nav-open', open);
+      document.querySelectorAll('.menu-toggle').forEach(b => b.setAttribute('aria-expanded', String(open)));
+      if (open) { const a = document.querySelector('#sidebar .nav-item.active') || document.querySelector('#sidebar .nav-item'); a && a.focus({ preventScroll: true }); }
+    },
+  };
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('.menu-toggle')) { MobileNav.set(!document.body.classList.contains('nav-open')); return; }
+    if (document.body.classList.contains('nav-open') && (e.target.closest('.nav-backdrop') || e.target.closest('#sidebar .nav-item, #sidebar .brand'))) MobileNav.set(false);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('nav-open')) MobileNav.set(false); });
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(min-width: 769px)');
+    const onWide = () => { if (mq.matches) MobileNav.set(false); };
+    mq.addEventListener ? mq.addEventListener('change', onWide) : mq.addListener(onWide);
   }
 
   /**
@@ -634,4 +671,35 @@
   window.UI = { esc, nl2br, Fmt, avatar, statusHtml, posBadge, STATUS_LABEL, debounce, toast, modal, confirm: confirmDialog, formModal, popMenu, setLoading, loadingHtml, emptyHtml, showFieldErrors, options, getMeta };
   window.Layout = { init, ROLE_LABEL };
   window.Nav = Nav;
+  window.MobileNav = MobileNav;
+
+  // ---------------------------------------------------------------------
+  // ตารางบนมือถือ: ใส่ data-label จากหัวคอลัมน์ให้ทุกช่อง เพื่อให้ CSS
+  // แสดงแต่ละแถวเป็นการ์ด (table.stack) — ตารางหัวซ้อน/รายงาน (.matrix, .no-stack) ใช้เลื่อนข้างแบบเดิม
+  // ---------------------------------------------------------------------
+  function stackTable(t) {
+    if (t.classList.contains('matrix') || t.classList.contains('no-stack') || !t.tHead || t.tHead.rows.length !== 1) return;
+    const heads = [];
+    [...t.tHead.rows[0].cells].forEach(th => {
+      const label = th.querySelector('input') ? '' : th.textContent.replace(/\s+/g, ' ').trim();
+      for (let i = 0; i < (th.colSpan || 1); i++) heads.push(label);
+    });
+    [...t.tBodies].forEach(tb => [...tb.rows].forEach(tr => {
+      let col = 0;
+      [...tr.cells].forEach(td => {
+        const span = td.colSpan || 1;
+        if (span > 1 && tr.cells.length === 1) td.classList.add('td-full');
+        else if (td.children.length === 1 && td.firstElementChild.matches('input[type=checkbox]') && !td.textContent.trim()) {
+          td.classList.add('td-check'); tr.classList.add('has-check');
+        } else if (heads[col]) td.dataset.label = heads[col];
+        col += span;
+      });
+    }));
+    t.classList.add('stack');
+  }
+  let stackQueued = false;
+  const stackAll = () => { stackQueued = false; document.querySelectorAll('table.table').forEach(stackTable); };
+  new MutationObserver(() => { if (!stackQueued) { stackQueued = true; requestAnimationFrame(stackAll); } })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  if (document.readyState !== 'loading') stackAll(); else document.addEventListener('DOMContentLoaded', stackAll);
 })();

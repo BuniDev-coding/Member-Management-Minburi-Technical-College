@@ -112,6 +112,7 @@
           </div>
         </div>
       </div>`;
+    window.MobileNav && MobileNav.mount(h);
     const menu = h.querySelector('#profileMenu'), pop = h.querySelector('#bellPop');
     h.querySelector('#profileBtn').addEventListener('click', () => { pop.classList.remove('open'); menu.classList.toggle('open'); });
     menu.addEventListener('click', (e) => {
@@ -850,7 +851,7 @@
     const [meta] = await Promise.all([getMeta(), refreshMe()]);
     const s = state.me;
     let sig = s.signature || '';
-    v.innerHTML = `<div class="view-grid" style="grid-template-columns:minmax(260px,.42fr) minmax(0,1fr)">
+    v.innerHTML = `<div class="view-grid pf-grid">
       <div style="display:flex;flex-direction:column;gap:20px">
         <div class="card" style="text-align:center">
           <div class="av-big" id="avBig">${s.avatar ? `<img src="${esc(s.avatar)}" alt="">` : esc((s.first_name || '?').charAt(0))}</div>

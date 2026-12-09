@@ -1,0 +1,37 @@
+# ระบบรับสมัครสมาชิก อวท. วิทยาลัยเทคนิคมีนบุรี
+#
+#   1) คัดลอก .env.example เป็น .env แล้วใส่ SECRET_KEY (ค่าสุ่มยาว ๆ)
+#        python -c "import secrets; print(secrets.token_hex(32))"
+#   2) docker compose up -d --build
+#   3) เปิด http://localhost:5000   (เข้าครั้งแรก admin / admin1234 แล้วเปลี่ยนรหัสผ่านทันที)
+#
+# ข้อมูลถาวรเก็บใน volume:
+#   avt-database → /app/database        (app.db และไฟล์สำรองใน backups/)
+#   avt-uploads  → /app/backend/uploads (รูปที่อัปโหลด)
+
+services:
+  app:
+    build: .
+    image: avt-member-system:latest
+    container_name: avt-member-system
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-5000}:5000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?กรุณาตั้ง SECRET_KEY ในไฟล์ .env ก่อน}
+      FLASK_DEBUG: "0"
+      TZ: Asia/Bangkok
+      # ค่าพวกนี้ใช้ path ภายในคอนเทนเนอร์เสมอ ไม่ให้ค่าใน .env ของเครื่อง Windows มาทับ
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-sqlite:///database/app.db}
+      UPLOAD_FOLDER: backend/uploads
+      BACKUP_FOLDER: database/backups
+    volumes:
+      - avt-database:/app/database
+      - avt-uploads:/app/backend/uploads
+
+volumes:
+  avt-database:
+  avt-uploads:
