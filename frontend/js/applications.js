@@ -16,7 +16,8 @@
       <div class="tabs" id="stTabs"></div>
       <div class="toolbar">
         <a class="btn" href="student.html" target="_blank" rel="noopener">${Icons.eye}เปิดหน้าบ้าน</a>
-        <button class="btn" id="btnCsv">${Icons.excel}ส่งออก CSV</button>
+        <button class="btn" id="btnPrintAll">${Icons.printer}พิมพ์ทั้งหมด</button>
+        <button class="btn" id="btnCsv">${Icons.excel}ส่งออก Excel</button>
       </div>
     </div>
     <div class="toolbar" style="margin-bottom:14px">
@@ -36,6 +37,8 @@
   $('#fQ').value = st.q;
   $('#fQ').addEventListener('input', debounce((e) => { st.q = e.target.value.trim(); st.page = 1; load(); }, 300));
   [['#fType', 'type'], ['#fMajor', 'major'], ['#fClub', 'club']].forEach(([s, k]) => $(s).addEventListener('change', (e) => { st[k] = e.target.value; st.page = 1; load(); }));
+  let total = 0;
+  $('#btnPrintAll').addEventListener('click', (e) => AVT.printFiltered(params(), { total, btn: e.currentTarget, title: `ใบสมัคร_ทั้งหมด_${total}_ฉบับ` }));
   $('#btnCsv').addEventListener('click', async (e) => {
     const b = e.currentTarget; setLoading(b, true);
     try { await API.download('/api/applications/export', params(), 'applications.csv'); } catch (err) { toast(err.message, 'error'); } finally { setLoading(b, false); }
@@ -50,7 +53,7 @@
   async function load() {
     try {
       const r = await API.get('/api/applications', { ...params(), page: st.page, per_page: st.per_page });
-      rows = r.items;
+      rows = r.items; total = r.total;
       $('#stTabs').innerHTML = TABS.map(([k, l]) => {
         const n = r.counts[k || 'all'] || 0;
         return `<button type="button" class="tab ${st.status === k ? 'active' : ''}" data-st="${k}">${l}${n ? ` <span class="badge ${k === 'submitted' ? 'orange' : 'gray'}" style="margin-left:4px">${Fmt.number(n)}</span>` : ''}</button>`;

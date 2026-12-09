@@ -19,30 +19,35 @@
     <aside id="sidebar"></aside>
     <main class="main">
       <header id="header"></header>
-      <section class="content">
-        <div class="card no-print">
-          <div class="card-head" style="margin-bottom:0">
-            <div class="card-title"><span class="ic" data-icon="report"></span><div>รายงานสรุปการรับสมัคร<div class="card-sub" id="asOf">สรุปจากใบสมัคร อวท.๑๐ และ อวท.๐๖ ทั้งหมดในระบบ</div></div></div>
-            <div class="flex">
-              <button type="button" class="btn" id="btnPrint"></button>
-              <button type="button" class="btn btn-success" id="btnCsv10"></button>
-              <button type="button" class="btn btn-success" id="btnCsv06"></button>
-            </div>
+      <section class="content rp" id="report">
+        <div class="card rp-head">
+          <img class="rp-logo" src="img/avt-logo.jpg" alt="ตราองค์การนักวิชาชีพในอนาคตแห่งประเทศไทย">
+          <div class="rp-title">
+            <small>องค์การนักวิชาชีพในอนาคตแห่งประเทศไทย</small>
+            <h2>รายงานสรุปการรับสมัครสมาชิก อวท.</h2>
+            <p><span id="rpCollege">วิทยาลัยเทคนิคมีนบุรี</span> · <span id="asOf">กำลังโหลดข้อมูล...</span></p>
+          </div>
+          <div class="rp-actions no-print">
+            <button type="button" class="btn btn-primary" id="btnPrint"></button>
+            <button type="button" class="btn" id="btnCsv10"></button>
+            <button type="button" class="btn" id="btnCsv06"></button>
           </div>
         </div>
-        <div class="grid grid-4" id="kpi"></div>
-        <div class="card">
-          <div class="card-head"><div class="card-title"><span class="ic" data-icon="grid"></span><div>สรุปตามสาขาวิชา</div></div></div>
+        <div class="rp-kpi" id="kpi"></div>
+        <div class="card rp-sec">
+          <h3 class="rp-h"><span>1</span>สรุปตามสาขาวิชา</h3>
           <div class="table-wrap" id="tMajor"></div>
         </div>
-        <div class="card">
-          <div class="card-head"><div class="card-title"><span class="ic" data-icon="list"></span><div>สรุปตามระดับชั้น</div></div></div>
+        <div class="card rp-sec">
+          <h3 class="rp-h"><span>2</span>สรุปตามระดับชั้น</h3>
           <div class="table-wrap" id="tLevel"></div>
         </div>
-        <div class="card">
-          <div class="card-head"><div class="card-title"><span class="ic" data-icon="flag"></span><div>สมาชิกชมรมวิชาชีพ (อวท.๐๖ ที่อนุมัติแล้ว)</div></div></div>
-          <div class="hbar gold" id="bClub"></div>
+        <div class="card rp-sec">
+          <h3 class="rp-h"><span>3</span>สมาชิกชมรมวิชาชีพ <small>(อวท.๐๖ ที่อนุมัติแล้ว)</small></h3>
+          <div class="table-wrap" id="bClub"></div>
         </div>
+        <div class="rp-sign print-only" id="rpSign"></div>
+        <div class="rp-printed print-only" id="rpPrinted"></div>
       </section>
     </main>
   </div>

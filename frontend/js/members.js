@@ -12,8 +12,8 @@
     <div class="card-head">
       <div class="tabs" id="tTabs"></div>
       <div class="toolbar">
-        <button class="btn" id="btnPrint">${Icons.printer}พิมพ์แบบฟอร์ม (หน้านี้)</button>
-        <button class="btn" id="btnCsv">${Icons.excel}ส่งออก CSV</button>
+        <button class="btn" id="btnPrint" aria-haspopup="true">${Icons.printer}พิมพ์แบบฟอร์ม</button>
+        <button class="btn" id="btnCsv">${Icons.excel}ส่งออก Excel</button>
       </div>
     </div>
     <div class="toolbar" style="margin-bottom:14px">
@@ -33,13 +33,21 @@
     const b = e.currentTarget; setLoading(b, true);
     try { await API.download('/api/applications/export', params(), `members_${st.type}.csv`); } catch (err) { toast(err.message, 'error'); } finally { setLoading(b, false); }
   });
-  $('#btnPrint').addEventListener('click', async (e) => {
+  let total = 0;
+  async function printPage(b) {
     if (!rows.length) return toast('ไม่มีรายการให้พิมพ์', 'warning');
-    const b = e.currentTarget; setLoading(b, true, 'กำลังเตรียม...');
+    setLoading(b, true, 'กำลังเตรียม...');
     try {
       const list = await Promise.all(rows.map(a => API.get('/api/applications/' + a.id).then(r => r.item)));
       AVT.print(list, `ทะเบียนสมาชิก_${AVT.code(st.type)}`);
     } catch (err) { toast(err.message, 'error'); } finally { setLoading(b, false); }
+  }
+  $('#btnPrint').addEventListener('click', (e) => {
+    const b = e.currentTarget;
+    UI.popMenu(b, [
+      { label: `พิมพ์ทั้งหมดตามตัวกรอง (${Fmt.number(total)} ฉบับ)`, icon: Icons.printer, onClick: () => AVT.printFiltered(params(), { total, btn: b, title: `ทะเบียนสมาชิก_${AVT.code(st.type)}_ทั้งหมด` }) },
+      { label: `พิมพ์เฉพาะหน้านี้ (${Fmt.number(rows.length)} ฉบับ)`, icon: Icons.file || Icons.printer, onClick: () => printPage(b) },
+    ]);
   });
 
   async function tabs() {
@@ -60,7 +68,7 @@
     $('#thead').innerHTML = `<tr><th>ทะเบียนเลขที่</th><th>ชื่อ-นามสกุล</th><th>สาขาวิชา / ระดับชั้น</th><th>${is06 ? 'ชมรมวิชาชีพ' : 'ระดับสมาชิก'}</th><th>วันที่อนุมัติ</th><th>สถานะ</th><th class="col-act"></th></tr>`;
     try {
       const r = await API.get('/api/applications', { ...params(), page: st.page, per_page: st.per_page });
-      rows = r.items;
+      rows = r.items; total = r.total;
       $('#fMajor').innerHTML = options(r.majors, { placeholder: 'ทุกสาขาวิชา', selected: st.major });
       $('#fClub').innerHTML = options(r.clubs, { placeholder: 'ทุกชมรม', selected: st.club });
       $('#body').innerHTML = rows.map(a => `<tr>

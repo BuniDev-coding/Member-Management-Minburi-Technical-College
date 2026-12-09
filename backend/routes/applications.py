@@ -140,8 +140,11 @@ def summary():
     clubs = sorted({a.club_name for a in rows if a.club_name} | {c.name for c in Club.query})
     decided = sum(1 for a in rows if a.status in ("approved", "rejected"))
     applied = {a.student_id for a in rows if a.status != "draft"}
+    st = AppSetting.get()
     return jsonify({
         "success": True,
+        "college": st.college_name, "registrar_name": st.registrar_name or "",
+        "registrar_position": st.registrar_position or "นายทะเบียนองค์การ",
         "by_major": group("major_name", majors), "by_level": group("level", levels),
         "total": {"cells": [sum(1 for a in rows if a.form_type == t and a.status == s) for t, s in keys],
                   "total": sum(1 for a in rows if a.status != "draft")},
@@ -179,6 +182,22 @@ def export():
     name = f"applications_{date.today():%Y%m%d}.csv"
     return Response("﻿" + out.getvalue(), mimetype="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"})
+
+
+PRINT_LIMIT = 500
+
+
+@bp.get("/applications/print")
+@permission_required(PERM)
+def print_apps():
+    """ใบสมัครฉบับเต็มทุกรายการตามตัวกรองเดียวกับหน้ารายการ — ใช้พิมพ์แบบฟอร์มทีละหลายฉบับ (สูงสุด 500)"""
+    q = _filtered(request.args)
+    total = q.count()
+    if total > PRINT_LIMIT:
+        return error(f"รายการตามตัวกรองมี {total} ฉบับ เกินที่พิมพ์ได้ครั้งละ {PRINT_LIMIT} ฉบับ "
+                     "กรุณากรองตามสาขาวิชาหรือระดับชั้นเพื่อแบ่งพิมพ์", 422)
+    s = AppSetting.get()
+    return jsonify({"success": True, "total": total, "items": [a.to_dict(s, staff=True) for a in q]})
 
 
 @bp.get("/applications/<int:aid>")

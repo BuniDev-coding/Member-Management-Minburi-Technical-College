@@ -9,6 +9,8 @@ PUT    /api/portal/profile                  บันทึกโปรไฟล
 PUT    /api/portal/avatar                   เปลี่ยนรูปโปรไฟล์ {avatar: data URL | ''}
 POST   /api/portal/change-password          เปลี่ยนรหัสผ่าน
 GET    /api/portal/postal/<code>            ค้นหาแขวง/เขต/จังหวัดจากรหัสไปรษณีย์
+GET    /api/portal/address/districts?province=<ชื่อ>               เขต/อำเภอ ในจังหวัด
+GET    /api/portal/address/subdistricts?province=<ชื่อ>&district=  แขวง/ตำบล ในเขต/อำเภอ (พร้อมรหัสไปรษณีย์)
 GET    /api/portal/applications             ใบสมัครของฉัน
 POST   /api/portal/applications             สร้างแบบร่าง {form_type, data}
 GET    /api/portal/applications/<id>
@@ -25,10 +27,11 @@ from flask import Blueprint, g, jsonify, request
 from sqlalchemy.exc import IntegrityError
 
 from models import (db, Student, Application, AppSetting, Club, Department, News, Notification, FormOption,
-                    Province, Subdistrict, FORM_TYPES)
+                    Province, District, Subdistrict, FORM_TYPES)
 from models.application import PROFILE_FIELDS
 from utils.applications import (apply_app_data, missing_fields, next_app_no, clean_image, check_formats, activity,
                                 STUDENT_CODE_RE, PHONE_RE)
+from routes.address import thai_key
 from utils.auth import create_student_token, error, student_required
 from utils.validators import ValidationError, clean_str, parse_date, parse_int, EMAIL_RE
 
@@ -142,8 +145,9 @@ def meta():
         "departments": [x.to_dict() for x in Department.query.order_by(Department.name)],
         "clubs": [c.to_dict() for c in Club.query.filter_by(is_active=True).order_by(Club.name)],
         "levels": FormOption.names("education_level"),
-        "prefixes": [p for p in FormOption.names("prefix") if p in ("นาย", "นางสาว", "นาง")] or ["นาย", "นางสาว"],
-        "provinces": [p.name_th for p in Province.query.order_by(Province.name_th)],
+        "prefixes": [p for p in FormOption.names("prefix") if p not in ("เด็กชาย", "เด็กหญิง")] or ["นาย", "นางสาว"],
+        "provinces": [p.name_th for p in sorted(Province.query.all(),
+                                                key=lambda p: (p.name_th != "กรุงเทพมหานคร", thai_key(p.name_th)))],
         "news": _news(6),
         "avt_no": a10.reg_no() if a10 else "",
     })
@@ -224,6 +228,28 @@ def postal(code):
     return jsonify({"success": True, "items": [{
         "sub_district": s.name_th, "sub_prefix": s.prefix, "district": s.district.name_th,
         "district_prefix": s.district.prefix, "province": s.district.province.name_th} for s in rows]})
+
+
+@bp.get("/address/districts")
+@student_required
+def address_districts():
+    pv = Province.query.filter_by(name_th=(request.args.get("province") or "").strip()).first()
+    if not pv:
+        return jsonify({"success": True, "items": []})
+    rows = sorted(District.query.filter_by(province_id=pv.id), key=lambda d: thai_key(d.name_th))
+    return jsonify({"success": True, "items": [{"name": d.name_th, "prefix": d.prefix} for d in rows]})
+
+
+@bp.get("/address/subdistricts")
+@student_required
+def address_subdistricts():
+    pv = Province.query.filter_by(name_th=(request.args.get("province") or "").strip()).first()
+    ds = pv and District.query.filter_by(province_id=pv.id, name_th=(request.args.get("district") or "").strip()).first()
+    if not ds:
+        return jsonify({"success": True, "items": []})
+    rows = sorted(Subdistrict.query.filter_by(district_id=ds.id), key=lambda x: thai_key(x.name_th))
+    return jsonify({"success": True, "items": [{"name": x.name_th, "prefix": x.prefix, "postal_code": x.postal_code}
+                                               for x in rows]})
 
 
 # =====================================================================

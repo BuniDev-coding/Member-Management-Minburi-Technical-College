@@ -408,6 +408,7 @@
     { key: 'news', label: 'ประกาศข่าวสาร', href: 'news.html', icon: 'message', perm: 'applications' },
     { key: 'reports', label: 'รายงานสรุป', href: 'reports.html', icon: 'report', perms: ['applications', 'reports'] },
     { key: 'application-settings', label: 'ตั้งค่าระบบ', href: 'application-settings.html', icon: 'sliders', perms: ['applications', 'settings'] },
+    { key: 'registration-settings', label: 'ข้อมูลการสมัคร (คำนำหน้า / ระดับชั้น / ที่อยู่)', href: 'registration-settings.html', icon: 'map', perm: 'settings' },
     { key: 'users', label: 'บัญชีเจ้าหน้าที่ / สำรองข้อมูล', href: 'users.html', icon: 'shield', perms: ['users', 'backup'] },
   ];
   const ROLE_LABEL = { superadmin: 'ผู้ดูแลระบบสูงสุด', admin: 'ผู้ดูแลระบบ', staff: 'เจ้าหน้าที่' };

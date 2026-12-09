@@ -1087,3 +1087,101 @@ a.stat-card:hover { border-color: #CDBFB8; }
   .header .page-title small { -webkit-line-clamp: 1; }
 }
 .open-pill { white-space: nowrap; flex: 0 0 auto; }
+
+/* =====================================================================
+   รายงานสรุป (reports.html) — หน้าจอ + ฉบับพิมพ์ A4
+   ===================================================================== */
+.print-only { display: none; }
+.rp-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.rp-logo { width: 64px; height: 64px; border-radius: 50%; flex: 0 0 auto; box-shadow: 0 0 0 2px var(--gold); }
+.rp-title { flex: 1 1 260px; min-width: 0; }
+.rp-title small { display: block; font-size: 13px; color: var(--muted); }
+.rp-title h2 { margin: 2px 0 4px; font-size: 20px; color: var(--text); line-height: 1.3; }
+.rp-title p { margin: 0; font-size: 13.5px; color: var(--muted); }
+.rp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.rp-kpi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.rp-k { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; border-top: 3px solid #9A8F88; }
+.rp-k.red { border-top-color: var(--primary); }
+.rp-k.gold { border-top-color: var(--gold); }
+.rp-k span { font-size: 13.5px; color: var(--muted); }
+.rp-k b { font-size: 28px; line-height: 1.2; color: var(--text); font-weight: 700; }
+.rp-k small { font-size: 12.5px; color: var(--muted); }
+.rp-h { display: flex; align-items: center; gap: 10px; font-size: 16px; margin: 0 0 14px; color: var(--text); }
+.rp-h > span { width: 24px; height: 24px; border-radius: 6px; background: var(--primary); color: #fff; display: grid; place-items: center; font-size: 13px; flex: 0 0 auto; }
+.rp-h small { font-weight: 400; color: var(--muted); font-size: 13px; }
+.rp-table.matrix { min-width: 640px; }
+.rp-table th.grp { border-bottom: 1px solid var(--border); }
+.rp-table .tot { background: #FBF7F4; }
+.rp-table tfoot .tot { background: var(--primary-soft); }
+.rp-no { display: inline-block; min-width: 24px; color: var(--muted); font-size: 12.5px; }
+.rp-clubs { min-width: 0 !important; }
+.rp-clubs .num { width: 110px; text-align: center; }
+.rp-clubs .bar-col { width: 38%; }
+.rp-clubs td.bar-col { display: flex; align-items: center; gap: 10px; }
+.rp-bar { flex: 1; height: 8px; background: #F1ECEA; border-radius: 99px; overflow: hidden; }
+.rp-bar i { display: block; height: 100%; background: var(--gold); border-radius: 99px; }
+.rp-clubs td.bar-col small { width: 36px; text-align: right; color: var(--muted); }
+.rp-clubs tfoot td { font-weight: 600; background: var(--primary-soft); color: var(--primary-dark); border-top: 1px solid var(--primary-line); }
+@media screen and (max-width: 1100px) { .rp-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media screen and (max-width: 768px) {
+  .rp-head { gap: 12px; }
+  .rp-logo { width: 52px; height: 52px; }
+  .rp-title h2 { font-size: 17px; }
+  .rp-actions { flex: 1 0 100%; }
+  .rp-actions .btn { flex: 1 1 auto; }
+  .rp-kpi { gap: 10px; }
+  .rp-k b { font-size: 24px; }
+  .rp-clubs .bar-col { display: none !important; }
+}
+
+/* ---------- ฉบับพิมพ์ (ระยะขอบ/เลขหน้า @page ใส่ตอนพิมพ์โดย reports.js) ---------- */
+@media print {
+  body.page-report { background: #fff !important; font-size: 10.5pt; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.page-report .layout, body.page-report .main { display: block !important; padding: 0 !important; margin: 0 !important; }
+  body.page-report .rp { page: report; display: block !important; max-width: none; }
+  body.page-report .rp > * { margin: 0 0 12pt !important; }
+  body.page-report .print-only { display: block !important; }
+  body.page-report .card { border: 0 !important; padding: 0 !important; box-shadow: none !important; background: none !important; border-radius: 0 !important; }
+
+  /* หัวกระดาษ */
+  body.page-report .rp-title { flex: none; }
+  body.page-report .rp-head { flex-direction: column; text-align: center; gap: 4pt; padding-bottom: 8pt !important; border-bottom: 1.5pt double #7A1414 !important; }
+  body.page-report .rp-logo { width: 58pt; height: 58pt; box-shadow: none; }
+  body.page-report .rp-title small { font-size: 11pt; color: #000; }
+  body.page-report .rp-title h2 { font-size: 16pt; color: #000; margin: 0; }
+  body.page-report .rp-title p { font-size: 10.5pt; color: #333; }
+
+  /* ตัวเลขสรุป */
+  body.page-report .rp-kpi { display: grid !important; grid-template-columns: repeat(4, 1fr) !important; gap: 0 !important; border: 1px solid #999; break-inside: avoid; }
+  body.page-report .rp-k { border: 0; border-right: 1px solid #999; border-radius: 0; padding: 6pt 8pt; text-align: center; }
+  body.page-report .rp-k:last-child { border-right: 0; }
+  body.page-report .rp-k span, body.page-report .rp-k small { color: #333; font-size: 9pt; }
+  body.page-report .rp-k b { font-size: 17pt; color: #000; }
+
+  /* ตาราง: หัวตารางซ้ำทุกหน้า ไม่ตัดแถวกลางหน้า */
+  body.page-report .rp-sec { break-inside: auto; }
+  body.page-report .rp-h { font-size: 12pt; margin: 0 0 6pt; padding-top: 6pt; line-height: 1.6; break-after: avoid; break-inside: avoid; }
+  body.page-report .rp-h > span { background: #7A1414; width: 16pt; height: 16pt; font-size: 9.5pt; border-radius: 3pt; }
+  body.page-report .table-wrap { overflow: visible !important; }
+  body.page-report table.rp-table { min-width: 0 !important; width: 100%; border-collapse: collapse !important; font-size: 10pt; }
+  body.page-report .rp-table thead { display: table-header-group; }
+  body.page-report .rp-table tfoot { display: table-row-group; }
+  body.page-report .rp-table tr { break-inside: avoid; }
+  body.page-report .rp-table th, body.page-report .rp-table td { border: 1px solid #999 !important; padding: 3.5pt 6pt !important; font-size: 10pt; color: #000; }
+  body.page-report .rp-table th { background: #EFE9E6 !important; font-weight: 600; }
+  body.page-report .rp-table tbody tr:hover { background: none; }
+  body.page-report .rp-table tfoot td { background: #F6EBEB !important; font-weight: 700; }
+  body.page-report .rp-no { color: #555; min-width: 18pt; font-size: 9.5pt; }
+  body.page-report .rp-clubs td.bar-col { display: table-cell; }
+  body.page-report .rp-clubs td.bar-col .rp-bar { display: inline-block; width: calc(100% - 36pt); vertical-align: middle; height: 6pt; }
+  body.page-report .rp-clubs td.bar-col small { display: inline-block; width: 30pt; font-size: 9pt; color: #333; }
+  body.page-report .rp-bar i { background: #B8860B; }
+
+  /* ลงชื่อ */
+  body.page-report .rp-sign { display: flex !important; justify-content: space-around; gap: 24pt; margin-top: 26pt !important; break-inside: avoid; }
+  body.page-report .rp-sign > div { display: grid; grid-template-columns: auto 120pt auto; white-space: nowrap; align-items: end; column-gap: 4pt; row-gap: 6pt; font-size: 10.5pt; }
+  body.page-report .rp-sign i { border-bottom: 1px dotted #000; height: 16pt; }
+  body.page-report .rp-sign em { grid-column: 1 / -1; font-style: normal; text-align: center; padding-right: 20pt; }
+  body.page-report .rp-blank { display: inline-block; width: 120pt; border-bottom: 1px dotted #000; }
+  body.page-report .rp-printed { font-size: 8.5pt; color: #666; text-align: right; margin-top: 14pt !important; }
+}

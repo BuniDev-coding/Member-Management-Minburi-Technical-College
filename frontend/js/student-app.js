@@ -498,10 +498,10 @@
         ${fld('house_no', 'บ้านเลขที่', d.house_no, { col: 4 })}
         ${fld('soi', 'ตรอก/ซอย', d.soi, { col: 4, req: false })}
         ${fld('road', 'ถนน/หมู่ที่', d.road, { col: 4, req: false })}
-        ${fld('postcode', 'รหัสไปรษณีย์', d.postcode, { col: 3, attrs: 'inputmode="numeric" maxlength="5"', hint: 'กรอกแล้วเลือกแขวง/เขตอัตโนมัติ' })}
-        ${fld('sub_district', 'แขวง/ตำบล', d.sub_district, { col: 3 })}
-        ${fld('district', 'เขต/อำเภอ', d.district, { col: 3 })}
-        ${sel('province', 'จังหวัด', meta.provinces, d.province, { col: 3 })}` },
+        ${sel('province', 'จังหวัด', meta.provinces, d.province, { col: 6 })}
+        ${sel('district', 'เขต/อำเภอ', [], d.district, { col: 6 })}
+        ${sel('sub_district', 'แขวง/ตำบล', [], d.sub_district, { col: 6 })}
+        ${fld('postcode', 'รหัสไปรษณีย์', d.postcode, { col: 6, attrs: 'inputmode="numeric" maxlength="5"', hint: 'ขึ้นอัตโนมัติเมื่อเลือกแขวง/ตำบล หรือพิมพ์รหัสเพื่อค้นหาที่อยู่' })}` },
       { icon: 'users', title: 'บิดา มารดา', html: `
         ${fld('father_name', 'ชื่อ-นามสกุล บิดา', d.father_name, { col: 6 })}
         ${fld('mother_name', 'ชื่อ-นามสกุล มารดา', d.mother_name, { col: 6 })}` },
@@ -514,23 +514,55 @@
   const secCard = (x) => `<div class="card fsec"><div class="fsec-head"><span class="fsec-ic">${Icons[x.icon]}</span><div><b>${x.title}</b>${x.sub ? `<small>${x.sub}</small>` : ''}</div></div>
     <div class="form-grid">${x.html}</div></div>`;
 
-  function bindPostcode(f, after) {
-    const pc = f.postcode;
+  // ที่อยู่: เลือก จังหวัด → เขต/อำเภอ → แขวง/ตำบล แล้วรหัสไปรษณีย์ขึ้นเอง
+  // หรือพิมพ์รหัสไปรษณีย์ 5 หลักเพื่อเลือกที่อยู่ย้อนกลับ
+  const addrCache = {};
+  const addrList = (url) => addrCache[url] || (addrCache[url] = P.get(url).then(r => r.items).catch(() => { delete addrCache[url]; return null; }));
+  const ADDR_ERR = '— โหลดรายการไม่สำเร็จ ลองรีเฟรชหน้า —';
+  function bindAddress(f, after) {
+    const pv = f.province, ds = f.district, sd = f.sub_district, pc = f.postcode;
+    const fill = (el, items, val, label) => {
+      const list = items.slice();
+      if (val && !list.some(x => x.name === val)) list.unshift({ name: val });
+      el.innerHTML = `<option value="">${label}</option>` + list.map(x =>
+        `<option value="${esc(x.name)}" ${x.postal_code ? `data-pc="${x.postal_code}"` : ''} ${x.name === val ? 'selected' : ''}>${esc(x.name)}${x.postal_code ? ' · ' + x.postal_code : ''}</option>`).join('');
+    };
+    async function loadDistricts(val) {
+      if (!pv.value) return fill(ds, [], '', '— เลือกจังหวัดก่อน —');
+      fill(ds, [], val, 'กำลังโหลด...');
+      const p = pv.value, items = await addrList('/address/districts?province=' + encodeURIComponent(p));
+      if (pv.value === p) fill(ds, items || [], val, items ? '— เลือกเขต/อำเภอ —' : ADDR_ERR);
+    }
+    async function loadSubs(val) {
+      if (!pv.value || !ds.value) return fill(sd, [], '', '— เลือกเขต/อำเภอก่อน —');
+      fill(sd, [], val, 'กำลังโหลด...');
+      const p = pv.value, d = ds.value;
+      const items = await addrList(`/address/subdistricts?province=${encodeURIComponent(p)}&district=${encodeURIComponent(d)}`);
+      if (pv.value === p && ds.value === d) fill(sd, items || [], val, items ? '— เลือกแขวง/ตำบล —' : ADDR_ERR);
+    }
+    pv.addEventListener('change', () => { loadDistricts(''); fill(sd, [], '', '— เลือกเขต/อำเภอก่อน —'); });
+    ds.addEventListener('change', () => loadSubs(''));
+    sd.addEventListener('change', () => {
+      const code = sd.selectedOptions[0]?.dataset.pc;
+      if (code && pc.value !== code) { pc.value = code; after && after(); }
+    });
     pc.addEventListener('input', async () => {
       const v = pc.value.replace(/\D/g, '');
       if (v.length !== 5) return;
       let r;
       try { r = await P.get('/postal/' + v); } catch (e) { return; }
       if (!r.items.length || pc.value.replace(/\D/g, '') !== v) return;
-      const apply = (it) => {
-        f.sub_district.value = it.sub_district; f.district.value = it.district;
-        if (![...f.province.options].some(o => o.value === it.province)) f.province.add(new Option(it.province, it.province));
-        f.province.value = it.province;
+      const apply = async (it) => {
+        if (![...pv.options].some(o => o.value === it.province)) pv.add(new Option(it.province, it.province));
+        pv.value = it.province;
+        await loadDistricts(it.district);
+        await loadSubs(it.sub_district);
         after && after();
       };
       if (r.items.length === 1) apply(r.items[0]);
       else UI.popMenu(pc, r.items.map(it => ({ label: `${it.sub_district} · ${it.district} · ${it.province}`, icon: Icons.map, onClick: () => apply(it) })));
     });
+    loadDistricts(ds.value).then(() => loadSubs(sd.value));
   }
 
   function sigBox(id) {
@@ -662,7 +694,7 @@
     const changed = () => { dirty = true; msg.textContent = 'มีการแก้ไขที่ยังไม่บันทึก'; msg.style.color = 'var(--warning)'; renderPvLater(); updSteps(); };
     f.addEventListener('input', changed);
     f.addEventListener('change', changed);
-    bindPostcode(f, changed);
+    bindAddress(f, changed);
     bindBirth(f);
     renderPv();
     const pad = bindSig(v, 'sigCv', sig, (val) => { sig = val; changed(); });
@@ -877,7 +909,7 @@
       </form></div>
     </div>`;
     const f = v.querySelector('#pfForm');
-    bindPostcode(f);
+    bindAddress(f);
     bindBirth(f);
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
