@@ -6,13 +6,14 @@
   const { esc, Fmt, toast, modal, confirm, formModal, setLoading, loadingHtml, emptyHtml, showFieldErrors, options, debounce } = UI;
   const app = document.getElementById('app');
   const TOKEN_KEY = 'avt_student_token';
+  const tokens = API.tabStore(TOKEN_KEY);   // แยกตามแท็บ — เปิดหลายบัญชีคนละแท็บได้
 
   // ---------------------------------------------------------------------
   // API (แยก token จากฝั่งเจ้าหน้าที่)
   // ---------------------------------------------------------------------
   const P = {
-    get token() { try { return localStorage.getItem(TOKEN_KEY); } catch (e) { return null; } },
-    set token(v) { try { v ? localStorage.setItem(TOKEN_KEY, v) : localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ } },
+    get token() { return tokens.get(); },
+    set token(v) { tokens.set(v); },
     async req(method, path, body) {
       const headers = {};
       if (this.token) headers.Authorization = 'Bearer ' + this.token;
@@ -25,8 +26,13 @@
       try { data = await res.json(); } catch (e) { /* ignore */ }
       if (res.status === 401 && !/^\/(login|register)/.test(path)) {
         this.token = null; state.me = null; dirty = false;
-        renderAuth('expired');
+        renderAuth(data.code === 'revoked' ? 'revoked' : 'expired');
         throw new API.ApiError('เซสชันหมดอายุ', 401);
+      }
+      if (res.status === 403 && data.code === 'password_change_required') {
+        dirty = false; clearInterval(pollTimer);
+        location.replace('index.html?role=student&change=1');
+        throw new API.ApiError(data.message, 403, data);
       }
       if (!res.ok || data.success === false) throw new API.ApiError(data.message || `เกิดข้อผิดพลาด (${res.status})`, res.status, data);
       return data;
@@ -50,7 +56,8 @@
   // =====================================================================
   function renderAuth(reason) {
     clearInterval(pollTimer);
-    const q = reason === 'expired' ? '&expired=1' : reason === 'logout' ? '&logout=1' : '';
+    const q = reason === 'expired' ? '&expired=1' : reason === 'revoked' ? '&revoked=1' : reason === 'logout' ? '&logout=1'
+      : reason === 'other' ? '&logout=1&other=1' : '';
     location.replace('index.html?role=student' + q);
   }
 
@@ -168,20 +175,28 @@
   async function logout() {
     if (dirty && !(await confirm('มีข้อมูลที่ยังไม่บันทึก ต้องการออกจากระบบหรือไม่?', { title: 'ออกจากระบบ', okText: 'ออกจากระบบ', variant: 'warning' }))) return;
     if (!dirty && !(await confirm('ต้องการออกจากระบบหรือไม่?', { title: 'ออกจากระบบ', okText: 'ออกจากระบบ', variant: 'info', icon: 'logout' }))) return;
+    try { await P.post('/logout', {}); } catch (e) { /* ออกจากระบบฝั่งเครื่องต่อไปได้ */ }
     dirty = false; P.token = null; state.me = null; state.meta = null;
     renderAuth('logout');
   }
 
   function changePassword() {
     formModal({
-      title: 'เปลี่ยนรหัสผ่าน', subtitle: 'รหัสผ่านใหม่อย่างน้อย 6 ตัวอักษร', icon: 'key', size: 'sm', submitText: 'เปลี่ยนรหัสผ่าน',
+      title: 'เปลี่ยนรหัสผ่าน', subtitle: 'อย่างน้อย 8 ตัวอักษร มีทั้งตัวอักษรภาษาอังกฤษและตัวเลข', icon: 'key', size: 'sm', submitText: 'เปลี่ยนรหัสผ่าน',
       body: `<div class="field col-12"><label for="cp_old">รหัสผ่านปัจจุบัน <span class="req">*</span></label><input class="input" id="cp_old" type="password" name="old" autocomplete="current-password"></div>
         <div class="field col-12"><label for="cp_new">รหัสผ่านใหม่ <span class="req">*</span></label><input class="input" id="cp_new" type="password" name="pw" autocomplete="new-password"></div>
-        <div class="field col-12"><label for="cp_cf">ยืนยันรหัสผ่านใหม่ <span class="req">*</span></label><input class="input" id="cp_cf" type="password" name="cf" autocomplete="new-password"></div>`,
+        <div class="col-12 pw-rules" data-rules></div>
+        <div class="field col-12"><label for="cp_cf">ยืนยันรหัสผ่านใหม่ <span class="req">*</span></label><input class="input" id="cp_cf" type="password" name="cf" autocomplete="new-password"></div>
+        <p class="hint col-12" style="margin:0">เมื่อเปลี่ยนรหัสผ่านแล้ว อุปกรณ์อื่นที่ยังเข้าระบบด้วยบัญชีนี้จะถูกออกจากระบบ</p>`,
+      onReady: (f) => UI.bindPwRules(f.querySelector('[data-rules]'), f.pw),
       onSubmit: async (f, m) => {
-        if (f.pw.value.length < 6) return m.invalid({ pw: 'รหัสผ่านใหม่อย่างน้อย 6 ตัว' });
+        if (!f.old.value) return m.invalid({ old: 'กรุณากรอกรหัสผ่านปัจจุบัน' });
+        const p = UI.passwordProblem(f.pw.value, state.me && state.me.username);
+        if (p) return m.invalid({ pw: p });
+        if (f.pw.value === f.old.value) return m.invalid({ pw: 'รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม' });
         if (f.pw.value !== f.cf.value) return m.invalid({ cf: 'ยืนยันรหัสผ่านไม่ตรงกัน' });
         const r = await P.post('/change-password', { old_password: f.old.value, new_password: f.pw.value });
+        P.token = r.token;   // token เดิมถูกยกเลิกแล้ว
         toast(r.message);
       },
     });
@@ -238,7 +253,9 @@
   async function boot() {
     try { await refreshMe(); } catch (e) { if (e.status !== 401) { const v = document.getElementById('app'); v.innerHTML = `<div class="card" style="margin:40px auto;max-width:520px">${emptyHtml('เชื่อมต่อระบบไม่สำเร็จ', e.message)}</div>`; } return; }
     renderShell();
-    curHash = '';
+    // เข้าระบบมาครั้งแรก (student.html ไม่มี #) → เริ่มที่หน้าหลักเสมอ ไม่ให้หน้าว่าง
+    if (!location.hash || location.hash === '#' || location.hash === '#/') history.replaceState(null, '', '#/home');
+    curHash = null;   // บังคับให้ route() วาดหน้าแรก
     await route();
     clearInterval(pollTimer);
     pollTimer = setInterval(() => { if (P.token && document.visibilityState === 'visible') P.get('/me').then(r => setUnread(r.unread)).catch(() => {}); }, 60000);
@@ -279,6 +296,7 @@
           ${s.profile_pct < 100 ? '<a href="#/profile" class="btn btn-sm" style="margin-top:10px">กรอกโปรไฟล์ให้ครบ</a>' : ''}</div>
       </div></div>
       ${returned.map(a => `<div class="banner orange">${Icons.alert}<div class="grow"><b>${esc(a.label)} ถูกส่งกลับให้แก้ไข</b><p>กรุณาแก้ไขข้อมูลตามที่นายทะเบียนแจ้ง แล้วยืนยันการสมัครอีกครั้ง</p></div><a class="btn btn-sm btn-warning" href="#/form/edit/${a.id}">${Icons.edit}แก้ไขใบสมัคร</a></div>`).join('')}
+      ${!s.has_national_id ? `<div class="banner amber">${Icons.key}<div class="grow"><b>ยังไม่ได้บันทึกเลขประจำตัวประชาชน</b><p>บันทึกไว้เพื่อใช้ยืนยันตัวตนและตั้งรหัสผ่านใหม่ได้เองเมื่อลืมรหัสผ่าน</p></div><a class="btn btn-sm" href="#/profile">ไปที่โปรไฟล์</a></div>` : ''}
       ${!s.has_signature ? `<div class="banner amber">${Icons.edit}<div class="grow"><b>ยังไม่ได้บันทึกลายมือชื่อประจำตัว</b><p>บันทึกลายเซ็นไว้ในโปรไฟล์ เพื่อใช้ลงในใบสมัครได้ทันที</p></div><a class="btn btn-sm" href="#/profile">ไปที่โปรไฟล์</a></div>` : ''}
       <div class="grid grid-3">
         <div class="card stat-card"><div class="stat-icon">${Icons.report}</div><div class="stat-value">${items.length}</div><div class="stat-label">ใบสมัครทั้งหมด</div></div>
@@ -288,7 +306,7 @@
       <div class="dash-grid">
         <div class="dash-main">
           ${applyCards(st, items)}
-          <div class="card"><div class="card-head"><div class="card-title">ใบสมัครล่าสุด</div><a class="btn btn-sm" href="#/history">ดูทั้งหมด</a></div>
+          <div class="card"><div class="card-head"><div class="card-title">ใบสมัครล่าสุด${items.length > 5 ? `<small class="text-muted" style="font-weight:400;margin-left:8px">5 รายการล่าสุด จากทั้งหมด ${items.length}</small>` : ''}</div><a class="btn btn-sm" href="#/history">ดูทั้งหมด${items.length > 5 ? ` (${items.length})` : ''}</a></div>
             <div class="table-wrap"><table class="table"><thead><tr><th>แบบ</th><th>เลขที่</th><th>สถานะ</th><th class="col-act"></th></tr></thead><tbody>${appRows(items.slice(0, 5), true)}</tbody></table></div></div>
         </div>
         <div class="dash-side">
@@ -400,8 +418,8 @@
           <div class="ap-sec">ข้อมูลที่ต้องกรอก</div>
           <ul class="ap-chk">${I.chk.map(([l, ok]) => `<li>${mark(ok)}<span>${l}</span></li>`).join('')}</ul>
           <div class="ap-count"><div><b>${nDone}</b><span>ยืนยันแล้ว</span></div><div><b>${nDraft}</b><span>แบบร่าง</span></div></div>
-          <div class="ap-sec">ใบสมัครของฉัน</div>
-          <div class="ap-list">${mine.map(a => `<div class="ap-row"><div class="grow"><div class="p-main">${esc(a.app_no ? 'เลขที่ ' + N(a.app_no) : 'แบบร่าง')}${t === '06' && a.club_name ? ` · <span class="text-muted">${esc(a.club_name)}</span>` : ''}</div>
+          <div class="ap-sec ap-sec-row"><span>ใบสมัครล่าสุดของฉัน</span>${mine.length > 1 ? `<a href="#/history">ดูทั้งหมด (${mine.length})</a>` : ''}</div>
+          <div class="ap-list">${mine.slice(0, 1).map(a => `<div class="ap-row"><div class="grow"><div class="p-main">${esc(a.app_no ? 'เลขที่ ' + N(a.app_no) : 'แบบร่าง')}${t === '06' && a.club_name ? ` · <span class="text-muted">${esc(a.club_name)}</span>` : ''}</div>
               <div class="text-sm text-muted">${AVT.badge(a, true)} ${a.submitted_at ? 'ยืนยันเมื่อ ' + Fmt.datetime(a.submitted_at) : 'แก้ไขล่าสุด ' + Fmt.datetime(a.updated_at)}</div></div>
               <div class="ap-act">${act(a)}</div></div>`).join('') || `<div class="text-muted text-sm" style="padding:8px 2px">ยังไม่มีใบสมัครแบบนี้</div>`}</div>
           ${ci ? `<div class="closed-box">${Icons.lock}<div class="grow"><b>ปิดรับสมัครอยู่ขณะนี้</b><p>${esc(ci.reason)} · ยืนยันการสมัครไม่ได้จนกว่าจะเปิดรับอีกครั้ง</p></div></div>` : ''}
@@ -484,7 +502,7 @@
         ${sel('prefix', 'คำนำหน้า', meta.prefixes, d.prefix, { col: 4 })}
         ${fld('first_name', 'ชื่อ', d.first_name, { col: 4 })}
         ${fld('last_name', 'นามสกุล', d.last_name, { col: 4 })}
-        ${fld('student_code', 'รหัสประจำตัวนักเรียน นักศึกษา', d.student_code, { col: 6, attrs: 'inputmode="numeric" maxlength="13"' })}
+        ${fld('student_code', 'รหัสประจำตัวนักเรียน นักศึกษา', d.student_code, { col: 6, attrs: 'inputmode="numeric" maxlength="13"' + (d.identity_locked ? ' readonly title="มีใบสมัครที่ยื่นแล้ว หากต้องแก้ไขรหัสนักศึกษา กรุณาติดต่อนายทะเบียน"' : '') })}
         ${fld('phone', 'โทรศัพท์', d.phone, { col: 6, attrs: 'inputmode="tel" maxlength="12"' })}` },
       { icon: 'book', title: 'ข้อมูลการศึกษา', html: `
         ${major === 'id'
@@ -904,11 +922,15 @@
         ${personFields({ ...s }, meta, { major: 'id' })}
         <div class="col-12 form-section">บัญชีผู้ใช้</div>
         ${fld('email', 'อีเมล', s.email, { col: 6, type: 'email', req: false })}
+        ${s.has_national_id
+          ? `<div class="field col-6"><span class="label">เลขประจำตัวประชาชน</span><div class="input" style="background:var(--hover)">${Icons.check.replace('<svg', '<svg style="width:16px;vertical-align:-3px;color:var(--success)"')} บันทึกแล้ว (เก็บแบบเข้ารหัส)</div><span class="hint">หากต้องแก้ไข กรุณาติดต่อนายทะเบียน</span></div>`
+          : `<div class="field col-6"><label for="f_national_id">เลขประจำตัวประชาชน <span class="req">*</span></label><input class="input" id="f_national_id" name="national_id" inputmode="numeric" maxlength="17" autocomplete="off" placeholder="x-xxxx-xxxxx-xx-x"><span class="hint">ใช้ยืนยันตัวตนเมื่อลืมรหัสผ่าน · บันทึกได้ครั้งเดียว ตรวจให้ถูกต้องก่อนบันทึก</span></div>`}
         <div class="col-12 save-bar" style="margin:6px 0 0"><span class="msg">ข้อมูลที่บันทึกจะใช้กับใบสมัครที่สร้างใหม่ (แบบร่างเดิมไม่เปลี่ยน)</span>
           <button type="submit" class="btn btn-primary">${Icons.check}บันทึกโปรไฟล์</button></div>
       </form></div>
     </div>`;
     const f = v.querySelector('#pfForm');
+    if (f.national_id) UI.bindThaiId(f.national_id);
     bindAddress(f);
     bindBirth(f);
     f.addEventListener('submit', async (e) => {
@@ -916,6 +938,12 @@
       const b = f.querySelector('[type=submit]');
       const body = Object.fromEntries(new FormData(f));
       body.department_id = body.department_id ? +body.department_id : null;
+      if (body.national_id !== undefined) {
+        body.national_id = body.national_id.replace(/\D/g, '');
+        const nErr = body.national_id ? UI.nationalIdProblem(body.national_id) : null;
+        if (nErr) { showFieldErrors(f, { national_id: nErr }); return toast(nErr, 'error'); }
+        if (!body.national_id) delete body.national_id;
+      }
       setLoading(b, true, 'กำลังบันทึก...');
       try {
         const r = await P.put('/profile', body);
@@ -941,5 +969,8 @@
   // =====================================================================
   // เริ่มต้น
   // =====================================================================
+  // แท็บอื่นของบัญชีเดียวกันออกจากระบบ → แท็บนี้ออกด้วย (บัญชีอื่นในแท็บอื่นไม่กระทบ)
+  tokens.watch((v) => { if (!v) { dirty = false; renderAuth('other'); } });
+
   if (P.token) boot(); else renderAuth();
 })();

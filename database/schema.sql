@@ -18,13 +18,26 @@ CREATE TABLE IF NOT EXISTS users (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     username        VARCHAR(50)  NOT NULL UNIQUE,
     password_hash   VARCHAR(128) NOT NULL,              -- bcrypt hash
+    prefix          VARCHAR(20),
     full_name       VARCHAR(120) NOT NULL,
+    position_title  VARCHAR(150),                       -- ตำแหน่ง/หน้าที่
+    phone           VARCHAR(20),
     email           VARCHAR(120),
-    role            VARCHAR(20)  NOT NULL DEFAULT 'staff'
-                    CHECK (role IN ('superadmin','admin','staff')),
+    -- superadmin (ADMIN) | registrar (นายทะเบียน; ขอบเขต form_scope = all / 10 / 06)
+    -- ตรวจค่าในโค้ด (models/user.py ROLES) ไม่ใช้ CHECK เพื่อเพิ่มบทบาทได้โดยไม่ต้องสร้างตารางใหม่
+    role            VARCHAR(20)  NOT NULL DEFAULT 'registrar',            -- superadmin | registrar
+    form_scope      VARCHAR(3)   NOT NULL DEFAULT 'all',                  -- นายทะเบียน: all | 10 | 06
+    club_id         INTEGER      REFERENCES clubs(id) ON DELETE SET NULL,   -- (เฉพาะขอบเขต 06) จำกัดชมรม
+    signature       TEXT,                               -- data URL ลายมือชื่อเจ้าหน้าที่ (ลงนามใบสมัครที่ตนอนุมัติ)
     permissions     TEXT         NOT NULL DEFAULT '',   -- คั่นด้วย , เช่น members.view,reports
     is_active       BOOLEAN      NOT NULL DEFAULT 1,
+    must_change_password BOOLEAN NOT NULL DEFAULT 0,    -- รหัสผ่านชั่วคราว ต้องเปลี่ยนก่อนใช้งาน
+    token_version   INTEGER      NOT NULL DEFAULT 0,    -- เพิ่มค่าเพื่อยกเลิก token เดิมทั้งหมด
+    failed_logins   INTEGER      NOT NULL DEFAULT 0,
+    locked_until    DATETIME,                           -- ล็อกชั่วคราวเมื่อใส่รหัสผิดหลายครั้ง
+    password_changed_at DATETIME,
     last_login      DATETIME,
+    created_by      INTEGER,
     created_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -316,6 +329,8 @@ CREATE TABLE IF NOT EXISTS clubs (
 	department_id INTEGER, 
 	advisor_name VARCHAR(150), 
 	president_name VARCHAR(150), 
+	advisor_signature TEXT,                     -- data URL ลายมือชื่อครูที่ปรึกษาชมรม
+	president_signature TEXT,                   -- data URL ลายมือชื่อประธานชมรม
 	is_active BOOLEAN NOT NULL, 
 	created_at DATETIME NOT NULL, 
 	PRIMARY KEY (id), 
@@ -330,12 +345,18 @@ CREATE TABLE IF NOT EXISTS students (
 	avatar TEXT, 
 	signature TEXT, 
 	is_active BOOLEAN NOT NULL, 
+	must_change_password BOOLEAN DEFAULT '0' NOT NULL, 
+	token_version INTEGER DEFAULT '0' NOT NULL, 
+	failed_logins INTEGER DEFAULT '0' NOT NULL, 
+	locked_until DATETIME, 
+	password_changed_at DATETIME, 
 	pdpa_consent_at DATETIME, 
 	last_login DATETIME, 
 	prefix VARCHAR(20), 
 	first_name VARCHAR(100) NOT NULL, 
 	last_name VARCHAR(100) NOT NULL, 
 	student_code VARCHAR(13), 
+	national_id_hash VARCHAR(64) UNIQUE,   -- HMAC-SHA256 ของเลขบัตรประชาชน (ไม่เก็บเลขจริง)
 	phone VARCHAR(10), 
 	department_id INTEGER, 
 	field_name VARCHAR(100), 

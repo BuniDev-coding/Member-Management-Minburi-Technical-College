@@ -36,7 +36,7 @@
         stat('mail', s.counts.submitted, 'ใบสมัครรอพิจารณา', canApps && 'applications.html?status=submitted') +
         stat('award', n10 ? n10.total : s.counts.approved, n10 ? 'สมาชิก อวท.๑๐' : 'อนุมัติแล้ว', canApps && 'members.html?type=10') +
         stat('flag', n06 ? n06.total : s.counts.rejected, n06 ? 'สมาชิกชมรม อวท.๐๖' : 'ไม่อนุมัติ', canApps && 'members.html?type=06', 's-gold') +
-        stat('users', s.students, 'บัญชีนักเรียน', canApps && 'students.html');
+        (s.students === null ? '' : stat('users', s.students, 'บัญชีนักเรียน', canApps && 'students.html'));
 
       // แจ้งเตือนสีแดงเมื่อมีแบบฟอร์มที่ปิดรับสมัครอยู่
       const closed = ['10', '06'].map(t => AVT.closedInfo(set, t)).filter(Boolean);

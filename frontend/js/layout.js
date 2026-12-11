@@ -21,6 +21,7 @@
     filter: svg('<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>'),
     menu: svg('<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>'),
     eye: svg('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'),
+    eyeOff: svg('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'),
     bell: svg('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>'),
     alert: svg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'),
     download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
@@ -368,6 +369,44 @@
   const emptyHtml = (title = 'ไม่พบข้อมูล', sub = '') => `<div class="empty">${Icons.search}<h4>${esc(title)}</h4>${sub ? `<p>${esc(sub)}</p>` : ''}</div>`;
 
   /** แสดง error ของฟอร์มจาก API (errors: {field: msg}) */
+  // ---------------------------------------------------------------------
+  // ปุ่มรูปตา แสดง/ซ่อนรหัสผ่าน — ติดให้ทุกช่อง type=password อัตโนมัติ (รวมช่องในหน้าต่างที่เปิดภายหลัง)
+  // ---------------------------------------------------------------------
+  function passwordEye(inp) {
+    if (inp.dataset.eye) return;
+    inp.dataset.eye = '1';
+    let wrap = inp.parentElement;
+    if (!wrap.classList.contains('input-icon')) {
+      wrap = document.createElement('span'); wrap.className = 'pw-wrap';
+      inp.before(wrap); wrap.appendChild(inp);
+    }
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'icon-btn sm toggle-pass';
+    const sync = () => {
+      const shown = inp.type === 'text';
+      b.innerHTML = shown ? Icons.eyeOff : Icons.eye;
+      b.title = shown ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน';
+      b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', String(shown));
+    };
+    b.addEventListener('click', () => {
+      const end = inp.selectionEnd;
+      inp.type = inp.type === 'password' ? 'text' : 'password'; sync();
+      inp.focus(); try { inp.setSelectionRange(end, end); } catch (e) { /* ignore */ }
+    });
+    if (inp.form) inp.form.addEventListener('reset', () => { inp.type = 'password'; sync(); });
+    wrap.appendChild(b); sync();
+  }
+  function passwordEyes(root = document) {
+    if (root.matches && root.matches('input[type=password]')) passwordEye(root);
+    if (root.querySelectorAll) root.querySelectorAll('input[type=password]').forEach(passwordEye);
+  }
+  function watchPasswordEyes() {
+    passwordEyes();
+    new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && passwordEyes(n))))
+      .observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchPasswordEyes); else watchPasswordEyes();
+
   function showFieldErrors(form, errors) {
     form.querySelectorAll('.field-error').forEach(e => e.remove());
     form.querySelectorAll('.invalid').forEach(e => e.classList.remove('invalid'));
@@ -403,15 +442,16 @@
     { key: 'dashboard', label: 'แดชบอร์ด', href: 'dashboard.html', icon: 'dashboard' },
     { key: 'applications', label: 'ใบสมัคร / พิจารณา', href: 'applications.html', icon: 'mail', perm: 'applications' },
     { key: 'members', label: 'ทะเบียนสมาชิก (อวท.10 / อวท.06)', href: 'members.html', icon: 'award', perm: 'applications' },
-    { key: 'students', label: 'นักเรียน / ผู้ใช้งาน', href: 'students.html', icon: 'users', perm: 'applications' },
+    { key: 'students', label: 'นักเรียน / ผู้ใช้งาน', href: 'students.html', icon: 'users', perm: 'applications', orgOnly: true },
     { key: 'clubs', label: 'สาขาวิชา & ชมรม', href: 'clubs.html', icon: 'book', perm: 'applications' },
-    { key: 'news', label: 'ประกาศข่าวสาร', href: 'news.html', icon: 'message', perm: 'applications' },
+    { key: 'news', label: 'ประกาศข่าวสาร', href: 'news.html', icon: 'message', perm: 'applications', orgOnly: true },
     { key: 'reports', label: 'รายงานสรุป', href: 'reports.html', icon: 'report', perms: ['applications', 'reports'] },
-    { key: 'application-settings', label: 'ตั้งค่าระบบ', href: 'application-settings.html', icon: 'sliders', perms: ['applications', 'settings'] },
+    { key: 'signature', label: 'ลายมือชื่อของฉัน', href: 'signature.html', icon: 'edit' },
+    { key: 'application-settings', label: 'ตั้งค่าระบบ', href: 'application-settings.html', icon: 'sliders', perms: ['applications', 'settings'], orgOnly: true },
     { key: 'registration-settings', label: 'ข้อมูลการสมัคร (คำนำหน้า / ระดับชั้น / ที่อยู่)', href: 'registration-settings.html', icon: 'map', perm: 'settings' },
     { key: 'users', label: 'บัญชีเจ้าหน้าที่ / สำรองข้อมูล', href: 'users.html', icon: 'shield', perms: ['users', 'backup'] },
   ];
-  const ROLE_LABEL = { superadmin: 'ผู้ดูแลระบบสูงสุด', admin: 'ผู้ดูแลระบบ', staff: 'เจ้าหน้าที่' };
+  const ROLE_LABEL = { superadmin: 'ผู้ดูแลระบบ (ADMIN)', registrar: 'นายทะเบียน' };
 
   let sidebarKey = null;   // สิทธิ์ที่ใช้สร้างเมนูล่าสุด — ถ้าไม่เปลี่ยนจะอัปเดตแค่เมนูที่เลือก
   function renderSidebar(active) {
@@ -424,7 +464,8 @@
     }
     sidebarKey = key;
     el.className = 'sidebar';
-    const items = MENU.filter(m => (!m.perm || Auth.can(m.perm)) && (!m.perms || Auth.canAny(...m.perms)));
+    const clubOnly = (Auth.user || {}).org_wide === false;
+    const items = MENU.filter(m => (!m.perm || Auth.can(m.perm)) && (!m.perms || Auth.canAny(...m.perms)) && !(clubOnly && m.orgOnly));
     el.innerHTML = `<a class="brand" href="dashboard.html" title="ระบบบริหารจัดการสมาชิกองค์การนักวิชาชีพในอนาคตแห่งประเทศไทย วิทยาลัยเทคนิคมีนบุรี"><img src="img/avt-logo.jpg" alt="ตราองค์การนักวิชาชีพในอนาคตแห่งประเทศไทย"></a>
       <nav aria-label="เมนูหลัก">${items.map(m =>
         `<a class="nav-item ${m.key === active ? 'active' : ''}" href="${m.href}" data-tip="${m.label}" aria-label="${m.label}">${Icons[m.icon]}</a>`).join('')}
@@ -450,12 +491,13 @@
         <div class="profile-wrap" id="profileWrap">
           <button class="profile-btn" id="profileBtn" aria-haspopup="true">
             ${avatar({ first_name: u.full_name || u.username || 'A', id: u.id })}
-            <span class="p-text"><span class="p-name">${esc(u.full_name || u.username || '')}</span><span class="p-role">${ROLE_LABEL[u.role] || ''}</span></span>
+            <span class="p-text"><span class="p-name">${esc(u.display_name || u.full_name || u.username || '')}</span><span class="p-role">${esc(ROLE_LABEL[u.role] || '')}${u.scope_label ? ' · ' + esc(u.scope_label.split(' (')[0]) : ''}${u.club_name ? ' · ' + esc(u.club_name) : ''}</span></span>
           </button>
           <div class="dropdown" id="profileMenu">
-            <div style="padding:10px 12px 6px"><strong>${esc(u.full_name || '')}</strong><div class="text-muted text-sm">@${esc(u.username || '')}</div></div>
+            <div style="padding:10px 12px 6px"><strong>${esc(u.display_name || u.full_name || '')}</strong><div class="text-muted text-sm">@${esc(u.username || '')} · ${esc(ROLE_LABEL[u.role] || '')}</div>${u.club_name ? `<div class="text-muted text-sm">${esc(u.club_name)}</div>` : ''}</div>
             <hr>
             <button type="button" data-act="password">${Icons.key}เปลี่ยนรหัสผ่าน</button>
+            <button type="button" data-act="logout-all">${Icons.shield}ออกจากระบบทุกอุปกรณ์</button>
             <hr>
             <button type="button" class="danger" data-act="logout">${Icons.logout}ออกจากระบบ</button>
           </div>
@@ -481,6 +523,10 @@
       menu.classList.remove('open');
       if (act.dataset.act === 'logout') Auth.logout();
       if (act.dataset.act === 'password') changePasswordDialog();
+      if (act.dataset.act === 'logout-all') {
+        confirmDialog('ออกจากระบบในทุกอุปกรณ์และทุกแท็บที่ใช้บัญชีนี้อยู่? (ใช้เมื่อลืมออกจากระบบที่เครื่องอื่น)', { okText: 'ออกจากทุกอุปกรณ์', variant: 'warning', icon: 'logout', title: 'ออกจากระบบทุกอุปกรณ์' })
+          .then(ok => ok && Auth.logout(true));
+      }
     });
   }
   // ปิดเมนูโปรไฟล์เมื่อคลิกที่อื่น (ลงทะเบียนครั้งเดียว ใช้ได้ทุกหน้า)
@@ -489,18 +535,136 @@
     if (wrap && !wrap.contains(e.target)) wrap.querySelector('.dropdown').classList.remove('open');
   });
 
-  function changePasswordDialog() {
+  // ---------------------------------------------------------------------
+  // รหัสผ่าน — เงื่อนไขเดียวกับฝั่งเซิร์ฟเวอร์ (utils/security.py)
+  // ---------------------------------------------------------------------
+  const PW_RULES = [
+    ['len', 'อย่างน้อย 8 ตัวอักษร', pw => pw.length >= 8],
+    ['letter', 'มีตัวอักษรภาษาอังกฤษ', pw => /[A-Za-z]/.test(pw)],
+    ['digit', 'มีตัวเลข', pw => /\d/.test(pw)],
+  ];
+  function passwordProblem(pw, username) {
+    pw = pw || '';
+    if (pw.length < 8) return 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร';
+    if (pw !== pw.trim()) return 'รหัสผ่านต้องไม่ขึ้นต้นหรือลงท้ายด้วยช่องว่าง';
+    if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return 'รหัสผ่านต้องมีทั้งตัวอักษรภาษาอังกฤษและตัวเลข';
+    if (username && pw.toLowerCase() === String(username).toLowerCase()) return 'รหัสผ่านต้องไม่เหมือนชื่อผู้ใช้';
+    return null;
+  }
+  /** แสดงรายการเงื่อนไขรหัสผ่านใต้ช่อง และติ๊กถูกเมื่อผ่านขณะพิมพ์ */
+  function bindPwRules(box, input) {
+    if (!box || !input) return;
+    box.innerHTML = PW_RULES.map(([k, t]) => `<span data-r="${k}">${t}</span>`).join('');
+    const upd = () => PW_RULES.forEach(([k, , fn]) => box.querySelector(`[data-r="${k}"]`).classList.toggle('ok', fn(input.value)));
+    input.addEventListener('input', upd); upd();
+  }
+
+  // ---------------------------------------------------------------------
+  // เลขประจำตัวประชาชน และวันเกิด (พ.ศ.) — ใช้ในฟอร์มสมัคร / ลืมรหัสผ่าน / โปรไฟล์
+  // ---------------------------------------------------------------------
+  function thaiIdOk(v) {
+    const n = String(v || '').replace(/\D/g, '');
+    if (!/^[1-9]\d{12}$/.test(n)) return false;
+    let t = 0;
+    for (let i = 0; i < 12; i++) t += +n[i] * (13 - i);
+    return (11 - t % 11) % 10 === +n[12];
+  }
+  function nationalIdProblem(v) {
+    const n = String(v || '').replace(/\D/g, '');
+    if (!n) return 'กรุณากรอกเลขประจำตัวประชาชน';
+    if (n.length !== 13) return 'เลขประจำตัวประชาชนต้องมี 13 หลัก';
+    return thaiIdOk(n) ? null : 'เลขประจำตัวประชาชนไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง';
+  }
+  /** จัดรูปแบบขณะพิมพ์เป็น x-xxxx-xxxxx-xx-x */
+  function bindThaiId(input) {
+    input.addEventListener('input', () => {
+      const d = input.value.replace(/\D/g, '').slice(0, 13);
+      const parts = [d.slice(0, 1), d.slice(1, 5), d.slice(5, 10), d.slice(10, 12), d.slice(12)].filter(Boolean);
+      input.value = parts.join('-');
+    });
+  }
+  /** ช่องเลือก วัน / เดือน / ปี พ.ศ. ใน box เขียนค่า YYYY-MM-DD (ค.ศ.) ลง hidden — คืนฟังก์ชัน reset */
+  function bindBirthSelects(box, hidden, value) {
+    const thisYear = new Date().getFullYear() + 543;
+    const opt = (v, t) => `<option value="${v}">${t}</option>`;
+    box.innerHTML = `<select class="select" data-p="d" aria-label="วัน">${opt('', 'วัน')}${Array.from({ length: 31 }, (_, i) => opt(i + 1, i + 1)).join('')}</select>
+      <select class="select" data-p="m" aria-label="เดือน">${opt('', 'เดือน')}${TH_MONTHS.map((m, i) => opt(i + 1, m)).join('')}</select>
+      <select class="select" data-p="y" aria-label="ปี พ.ศ.">${opt('', 'ปี พ.ศ.')}${Array.from({ length: 70 }, (_, i) => opt(thisYear - 10 - i, thisYear - 10 - i)).join('')}</select>`;
+    const g = (k) => box.querySelector(`[data-p="${k}"]`);
+    const sync = () => {
+      const d = +g('d').value, m = +g('m').value, y = +g('y').value - 543;
+      let iso = '';
+      if (d && m && g('y').value) { const dt = new Date(y, m - 1, d); if (dt.getMonth() === m - 1) iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }
+      hidden.value = iso;
+      g('d').classList.toggle('invalid', !!(d && m && g('y').value) && !iso);
+      hidden.dispatchEvent(new Event('change'));
+    };
+    box.querySelectorAll('select').forEach(x => x.addEventListener('change', sync));
+    const set = (v) => {
+      const mm = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || '');
+      g('d').value = mm ? +mm[3] : ''; g('m').value = mm ? +mm[2] : ''; g('y').value = mm ? +mm[1] + 543 : '';
+      hidden.value = mm ? mm[0] : '';
+    };
+    set(value);
+    return set;
+  }
+
+  // ลายมือชื่อของเจ้าหน้าที่ — ใช้ลงนามในใบสมัครที่ตนกดอนุมัติ (ชื่อผู้อนุมัติลงในแบบฟอร์มเสมอ)
+  function loadAvt() {
+    if (window.AVT) return Promise.resolve();
+    return new Promise((ok, fail) => {
+      const sc = document.createElement('script');
+      sc.src = 'js/avt-paper.js'; sc.onload = ok; sc.onerror = () => fail(new Error('โหลดเครื่องมือเซ็นชื่อไม่สำเร็จ'));
+      document.head.appendChild(sc);
+    });
+  }
+  async function signatureDialog() {
+    let sig = '';
+    try { await loadAvt(); sig = (await API.get('/api/auth/signature')).signature || ''; } catch (e) { toast(e.message, 'error'); return; }
+    const u = Auth.user || {};
     formModal({
-      title: 'เปลี่ยนรหัสผ่าน', subtitle: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร', icon: 'key', size: 'sm', submitText: 'เปลี่ยนรหัสผ่าน',
+      title: 'ลายมือชื่อของฉัน', subtitle: 'ใช้ลงนามในใบสมัครที่คุณกดอนุมัติ', icon: 'edit', size: 'sm', submitText: 'บันทึกลายมือชื่อ',
+      body: `
+        <div class="field col-12"><span class="label">ลายมือชื่อ ${esc(u.display_name || u.full_name || '')}</span>
+          <div class="sig-pad" data-sigwrap><canvas></canvas><span class="sig-ph">เซ็นชื่อที่นี่</span></div>
+          <div class="sig-actions"><button type="button" class="btn btn-sm" data-sigclear>${Icons.refresh}ล้าง</button>
+            <label class="btn btn-sm file-btn">${Icons.upload}อัปโหลดรูป<input type="file" accept="image/*" data-sigfile></label></div></div>
+        <p class="hint col-12" style="margin:0">เมื่อกดอนุมัติ ชื่อของคุณจะลงในช่อง “นายทะเบียน” ของแบบฟอร์มเสมอ ส่วนลายมือชื่อจะใส่เมื่อเลือก “ลงลายมือชื่อ” ในหน้าต่างอนุมัติ</p>`,
+      onReady: (f) => {
+        const wrap = f.querySelector('[data-sigwrap]');
+        wrap.classList.toggle('has', !!sig);
+        const pad = AVT.sigPad(wrap.querySelector('canvas'), sig, (v) => { sig = v || ''; wrap.classList.toggle('has', !!v); });
+        f.querySelector('[data-sigclear]').addEventListener('click', () => pad.clear());
+        f.querySelector('[data-sigfile]').addEventListener('change', (e) => { AVT.readImg(e.target.files[0], 600, (src) => pad.set(src)); e.target.value = ''; });
+      },
+      onSubmit: async () => {
+        const r = await API.put('/api/auth/signature', { signature: sig });
+        API.store.user = r.user;
+        toast(r.message);
+      },
+    });
+  }
+  window.signatureDialog = signatureDialog;
+
+  function changePasswordDialog() {
+    const u = Auth.user || {};
+    formModal({
+      title: 'เปลี่ยนรหัสผ่าน', subtitle: 'อย่างน้อย 8 ตัวอักษร มีทั้งตัวอักษรภาษาอังกฤษและตัวเลข', icon: 'key', size: 'sm', submitText: 'เปลี่ยนรหัสผ่าน',
       body: `
         <div class="field col-12"><label for="pw_old">รหัสผ่านเดิม <span class="req">*</span></label><input class="input" id="pw_old" type="password" name="old_password" autocomplete="current-password"></div>
         <div class="field col-12"><label for="pw_new">รหัสผ่านใหม่ <span class="req">*</span></label><input class="input" id="pw_new" type="password" name="new_password" autocomplete="new-password"></div>
-        <div class="field col-12"><label for="pw_cf">ยืนยันรหัสผ่านใหม่ <span class="req">*</span></label><input class="input" id="pw_cf" type="password" name="confirm" autocomplete="new-password"></div>`,
+        <div class="col-12 pw-rules" data-rules></div>
+        <div class="field col-12"><label for="pw_cf">ยืนยันรหัสผ่านใหม่ <span class="req">*</span></label><input class="input" id="pw_cf" type="password" name="confirm" autocomplete="new-password"></div>
+        <p class="hint col-12" style="margin:0">เมื่อเปลี่ยนรหัสผ่านแล้ว อุปกรณ์อื่นที่ยังเข้าระบบด้วยบัญชีนี้จะถูกออกจากระบบอัตโนมัติ</p>`,
+      onReady: (f) => bindPwRules(f.querySelector('[data-rules]'), f.new_password),
       onSubmit: async (f, m) => {
         if (!f.old_password.value) return m.invalid({ old_password: 'กรุณากรอกรหัสผ่านเดิม' });
-        if (f.new_password.value.length < 8) return m.invalid({ new_password: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร' });
+        const p = passwordProblem(f.new_password.value, u.username);
+        if (p) return m.invalid({ new_password: p });
+        if (f.new_password.value === f.old_password.value) return m.invalid({ new_password: 'รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม' });
         if (f.new_password.value !== f.confirm.value) return m.invalid({ confirm: 'ยืนยันรหัสผ่านไม่ตรงกัน' });
         const r = await API.post('/api/auth/change-password', { old_password: f.old_password.value, new_password: f.new_password.value });
+        API.store.token = r.token; API.store.user = r.user;   // token เดิมถูกยกเลิกแล้ว ใช้ token ใหม่ต่อ
         toast(r.message);
       },
     });
@@ -669,7 +833,7 @@
   window.addEventListener('popstate', () => { if (document.querySelector('main.main')) Nav.go(location.href, { push: false }); });
 
   window.Icons = Icons;
-  window.UI = { esc, nl2br, Fmt, avatar, statusHtml, posBadge, STATUS_LABEL, debounce, toast, modal, confirm: confirmDialog, formModal, popMenu, setLoading, loadingHtml, emptyHtml, showFieldErrors, options, getMeta };
+  window.UI = { esc, nl2br, Fmt, avatar, statusHtml, posBadge, STATUS_LABEL, debounce, toast, modal, confirm: confirmDialog, formModal, popMenu, setLoading, loadingHtml, emptyHtml, showFieldErrors, options, getMeta, passwordProblem, bindPwRules, thaiIdOk, nationalIdProblem, bindThaiId, bindBirthSelects, passwordEyes };
   window.Layout = { init, ROLE_LABEL };
   window.Nav = Nav;
   window.MobileNav = MobileNav;

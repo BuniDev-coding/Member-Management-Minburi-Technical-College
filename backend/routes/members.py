@@ -25,6 +25,7 @@ from models import (db, Member, MemberPosition, MemberEducation, MemberActivity,
                     AcademicYear, Position, Department, Province, District, Subdistrict, ElectionCandidate, FormOption, STATUSES, TEMPLATES, MEMBER_TYPES)
 from models.member import ACTIVITY_CATEGORIES
 from utils.auth import error, permission_required
+from utils.security import thai_id_ok
 from utils.files import save_image, delete_file
 from utils.validators import (ValidationError, is_valid_member_no, clean_str, clean_digits, parse_date,
                               parse_int, EMAIL_RE)
@@ -262,11 +263,23 @@ def _apply(member: Member, data: dict, is_new: bool):
                 errors["student_id"] = f"เลขประจำตัวนักศึกษานี้ถูกใช้แล้ว ({dup.full_name})"
         member.student_id = sid
 
+    before = {f: getattr(member, f, None) for f in ("phone", "parent_phone", "national_id")}
     for f, ln in (("phone", 20), ("parent_phone", 20), ("national_id", 13)):
         if f in data or is_new:
             setattr(member, f, clean_digits(data.get(f)))
     if member.national_id and (len(member.national_id) != 13 or not member.national_id.isdigit()):
         errors["national_id"] = "เลขประจำตัวประชาชนต้องเป็นตัวเลข 13 หลัก"
+    elif member.national_id and member.national_id != before["national_id"] and not thai_id_ok(member.national_id):
+        errors["national_id"] = "เลขประจำตัวประชาชนไม่ถูกต้อง (หลักตรวจสอบไม่ตรง)"
+    elif member.national_id:
+        dup = Member.query.filter(Member.national_id == member.national_id, Member.id != (member.id or 0)).first()
+        if dup:
+            errors["national_id"] = f"เลขประจำตัวประชาชนนี้มีในทะเบียนแล้ว ({dup.full_name} เลขสมาชิก {dup.member_no})"
+    for f in ("phone", "parent_phone"):
+        v = getattr(member, f)
+        # ตรวจเฉพาะค่าที่กรอกใหม่ — ข้อมูลเดิมที่นำเข้ามาก่อนไม่ทำให้แก้ไขส่วนอื่นไม่ได้
+        if v and v != before[f] and not (v.isdigit() and v.startswith("0") and len(v) in (9, 10)):
+            errors[f] = "เบอร์โทรศัพท์ 9–10 หลัก ขึ้นต้นด้วย 0"
 
     # ---- ที่อยู่: จังหวัด → อำเภอ/เขต → ตำบล/แขวง ต้องสัมพันธ์กัน ----
     if any(k in data for k in ("province_id", "district_id", "subdistrict_id", "postal_code")) or is_new:

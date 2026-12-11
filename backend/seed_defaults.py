@@ -8,7 +8,7 @@ from flask import current_app
 from sqlalchemy import inspect, text
 
 from models import (db, Position, AcademicYear, User, Member, Province, District, Subdistrict, ROLE_PERMISSIONS,
-                    FormOption, OPTION_CATEGORIES, AppSetting, Club, Department, News)
+                    FormOption, OPTION_CATEGORIES, AppSetting, Club, Department, News, Student)
 
 ADDRESS_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "thai_address.json")
 
@@ -113,6 +113,98 @@ def migrate_columns():
     with db.engine.begin() as conn:
         for name, typ in missing.items():
             conn.execute(text(f"ALTER TABLE members ADD COLUMN {name} {typ}"))
+
+
+def _add_missing_columns(model):
+    """เพิ่มคอลัมน์ที่โมเดลมีแต่ตารางในฐานข้อมูลเดิมยังไม่มี (ใช้ชนิดและค่าเริ่มต้นจากโมเดล)"""
+    table = model.__table__
+    have = {c["name"] for c in inspect(db.engine).get_columns(table.name)}
+    dialect = db.engine.dialect
+    missing = [c for c in table.columns if c.name not in have]
+    if not missing:
+        return
+    with db.engine.begin() as conn:
+        for col in missing:
+            typ = col.type.compile(dialect=dialect)
+            ddl = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {typ}"
+            default = col.default.arg if col.default is not None and not callable(col.default.arg) else None
+            if default is None and col.server_default is not None:
+                default = col.server_default.arg
+            if isinstance(default, bool):
+                default = (1 if default else 0) if dialect.name == "sqlite" else ("TRUE" if default else "FALSE")
+            if default is not None:
+                ddl += f" DEFAULT '{default}'" if isinstance(default, str) else f" DEFAULT {default}"
+                if not col.nullable:
+                    ddl += " NOT NULL"
+            conn.execute(text(ddl))
+
+
+def _drop_users_role_check():
+    """รุ่นก่อนมี CHECK (role IN ('superadmin','admin','staff')) ทำให้เพิ่มบทบาทนายทะเบียนไม่ได้ → เอาออก
+    SQLite แก้ constraint ไม่ได้ จึงสร้างตารางใหม่แล้วคัดลอกข้อมูล (สำรองไฟล์ฐานข้อมูลไว้ก่อนเสมอ)"""
+    engine = db.engine
+    if engine.dialect.name != "sqlite":
+        stmt = {"postgresql": "ALTER TABLE users DROP CONSTRAINT IF EXISTS ck_users_role",
+                "mysql": "ALTER TABLE users DROP CHECK ck_users_role"}.get(engine.dialect.name)
+        if stmt:
+            try:
+                with engine.begin() as conn:
+                    conn.execute(text(stmt))
+            except Exception:   # noqa: BLE001 — ไม่มี constraint นี้อยู่แล้ว
+                pass
+        return
+    with engine.connect() as conn:
+        sql = conn.execute(text("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'")).scalar() or ""
+    if "ck_users_role" not in sql and "role IN (" not in sql:   # มีชื่อ (สร้างจากโมเดล) หรือไม่มีชื่อ (schema.sql)
+        return
+    path = current_app.config.get("SQLITE_PATH")
+    if path and os.path.exists(path):
+        import shutil
+        from datetime import datetime
+        folder = current_app.config["BACKUP_FOLDER"]
+        os.makedirs(folder, exist_ok=True)
+        shutil.copy2(path, os.path.join(folder, f"before-migrate-users-{datetime.now():%Y%m%d-%H%M%S}.db"))
+    from sqlalchemy.schema import CreateTable
+    create_sql = str(CreateTable(User.__table__).compile(engine)).replace("CREATE TABLE users", "CREATE TABLE users_new", 1)
+    new_cols = [c.name for c in User.__table__.columns]
+    raw = engine.raw_connection()
+    try:
+        cur = raw.cursor()
+        old_cols = [r[1] for r in cur.execute("PRAGMA table_info(users)").fetchall()]
+        common = ", ".join(c for c in new_cols if c in old_cols)
+        cur.execute("PRAGMA foreign_keys = OFF")
+        cur.execute("BEGIN")
+        cur.execute(create_sql)
+        cur.execute(f"INSERT INTO users_new ({common}) SELECT {common} FROM users")
+        cur.execute("DROP TABLE users")
+        cur.execute("ALTER TABLE users_new RENAME TO users")
+        raw.commit()
+    except Exception:
+        raw.rollback()
+        raise
+    finally:
+        raw.cursor().execute("PRAGMA foreign_keys = ON")   # connection กลับเข้า pool ต้องเปิด FK ไว้เสมอ
+        raw.close()
+
+
+def migrate_accounts():
+    """บัญชีเจ้าหน้าที่ / นักเรียน: บทบาทนายทะเบียน การล็อกบัญชี และการยกเลิก token เดิม"""
+    _drop_users_role_check()
+    _add_missing_columns(User)
+    _add_missing_columns(Student)
+    _add_missing_columns(Club)   # ลายมือชื่อประธานชมรม / ครูที่ปรึกษา
+    # บทบาทเดิม 5 แบบ → 2 แบบ (ADMIN / นายทะเบียน)
+    #   club_registrar → นายทะเบียน อวท.06 (คงชมรมเดิม) · admin / org_registrar / staff → นายทะเบียน อวท.10 + อวท.06
+    with db.engine.begin() as conn:
+        conn.execute(text("UPDATE users SET form_scope = '06' WHERE role = 'club_registrar'"))
+        conn.execute(text("UPDATE users SET role = 'registrar' WHERE role NOT IN ('superadmin', 'registrar')"))
+    # ADD COLUMN ใส่ UNIQUE ไม่ได้ → สร้าง unique index แยก (NULL ซ้ำกันได้ = นักเรียนที่ยังไม่บันทึกเลขบัตร)
+    insp = inspect(db.engine)
+    has_unique = any(c.get("column_names") == ["national_id_hash"] for c in insp.get_unique_constraints("students")) or \
+        any(i.get("unique") and i.get("column_names") == ["national_id_hash"] for i in insp.get_indexes("students"))
+    if not has_unique:
+        with db.engine.begin() as conn:
+            conn.execute(text("CREATE UNIQUE INDEX uq_students_national_id_hash ON students (national_id_hash)"))
 
 
 def load_address_data():
@@ -265,6 +357,7 @@ def ensure_application_defaults():
 
 def ensure_defaults():
     migrate_columns()
+    migrate_accounts()
     migrate_elections_table()
     migrate_member_types()
     ensure_form_options()
@@ -282,7 +375,7 @@ def ensure_defaults():
         changed = True
     if User.query.count() == 0:
         u = User(username="admin", full_name="ผู้ดูแลระบบ", role="superadmin")
-        u.set_password("admin1234")
+        u.set_password("admin1234", must_change=True)   # บังคับเปลี่ยนรหัสผ่านเริ่มต้นตอนเข้าสู่ระบบครั้งแรก
         u.set_permissions(ROLE_PERMISSIONS["superadmin"])
         db.session.add(u)
         changed = True

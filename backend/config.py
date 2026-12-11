@@ -97,6 +97,20 @@ class Config:
     DEBUG = env_bool("FLASK_DEBUG", False)
     CORS_ORIGINS = env_str("CORS_ORIGINS", "*")   # กรณีเปิด frontend แยกพอร์ต (คั่นหลายค่าด้วย ,)
 
+    # ---- อีเมล (ใช้ส่งลิงก์รีเซ็ตรหัสผ่าน — ไม่ตั้ง = ปิดการส่งอีเมล ให้นายทะเบียน/ADMIN รีเซ็ตให้แทน) ----
+    SMTP_HOST = env_str("SMTP_HOST")
+    SMTP_PORT = env_int("SMTP_PORT", 587)
+    SMTP_USER = env_str("SMTP_USER")
+    SMTP_PASSWORD = env_str("SMTP_PASSWORD")
+    SMTP_TLS = env_bool("SMTP_TLS", True)          # STARTTLS (พอร์ต 587)
+    SMTP_SSL = env_bool("SMTP_SSL", False)         # SSL ตั้งแต่ต้น (พอร์ต 465)
+    MAIL_FROM = env_str("MAIL_FROM", env_str("SMTP_USER"))
+    PUBLIC_BASE_URL = env_str("PUBLIC_BASE_URL")
+
+    # กุญแจสำหรับเข้ารหัสทางเดียว (HMAC) เลขประจำตัวประชาชนนักเรียน — ไม่ตั้ง = ใช้ SECRET_KEY
+    # ห้ามเปลี่ยนหลังเริ่มใช้งาน (เลขที่บันทึกไว้จะเทียบไม่ได้) ถ้าจะเปลี่ยน SECRET_KEY ให้ตั้งค่านี้เป็น SECRET_KEY เดิมก่อน
+    ID_HASH_KEY = env_str("ID_HASH_KEY")   # เช่น https://avt.example.ac.th (ใช้สร้างลิงก์ในอีเมล)
+
     # ---- ไฟล์ ----------------------------------------------------------
     UPLOAD_FOLDER = env_path("UPLOAD_FOLDER", "backend/uploads")
     BACKUP_FOLDER = env_path("BACKUP_FOLDER", "database/backups")

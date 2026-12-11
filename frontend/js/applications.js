@@ -106,16 +106,26 @@
       } catch (err) { toast(err.message, 'error'); } finally { setLoading(b, false); }
     });
     const ap = bar.querySelector('[data-b=approve]');
-    if (ap) ap.addEventListener('click', () => confirm(`อนุมัติใบสมัครที่เลือก ${sub} รายการหรือไม่?`, {
+    if (ap) ap.addEventListener('click', async () => {
+      try { await Auth.refresh(); } catch { /* ใช้ข้อมูลเดิม */ }
+      if (!(Auth.user || {}).has_signature) {   // ผู้อนุมัติต้องมีลายมือชื่อก่อน
+        const m = UI.modal({ title: 'ยังอนุมัติไม่ได้', subtitle: 'ต้องมีลายมือชื่อครบก่อนจึงจะอนุมัติได้', icon: 'alert', size: 'sm',
+          body: `<div class="miss-list"><div class="miss-item">${Icons.x}<span><b>ลายมือชื่อของคุณ (ผู้อนุมัติ)</b><small>ใช้ลงนามในช่องนายทะเบียนของแบบฟอร์ม</small></span></div></div>`,
+          footer: `<button type="button" class="btn btn-light" data-close>ปิด</button><button type="button" class="btn btn-primary" data-mysign>${Icons.edit}ตั้งลายมือชื่อของฉัน</button>` });
+        m.el.querySelector('[data-mysign]').addEventListener('click', () => { m.close(); window.signatureDialog(); });
+        return;
+      }
+      confirm(`อนุมัติใบสมัครที่เลือก ${sub} รายการหรือไม่?`, {
       title: 'อนุมัติหลายรายการ', okText: 'อนุมัติทั้งหมด', variant: 'info',
-      detail: 'ระบบจะใช้เลขทะเบียนที่เสนออัตโนมัติ ระดับสถานศึกษา วันที่วันนี้ ลงนามนายทะเบียน และเพิ่มเข้าทะเบียนสมาชิก (อวท.๑๐) พร้อมแจ้งเตือนผู้สมัคร',
+      detail: 'ระบบจะใช้เลขทะเบียนที่เสนออัตโนมัติ ระดับสถานศึกษา วันที่วันนี้ ลงนามด้วยชื่อและลายมือชื่อของคุณ และเพิ่มเข้าทะเบียนสมาชิก (อวท.๑๐) พร้อมแจ้งเตือนผู้สมัคร · อวท.๐๖ ของชมรมที่ยังไม่มีลายมือชื่อประธาน/ครูที่ปรึกษาจะถูกข้าม',
       onConfirm: async () => {
         const ids = rows.filter(a => selected.has(a.id) && a.status === 'submitted').map(a => a.id);
         const r = await API.post('/api/applications/bulk-approve', { ids });
         toast(r.message, r.skipped && r.skipped.length ? 'warning' : 'success');
         selected.clear(); load();
       },
-    }));
+    });
+    });
   }
 
   function renderPager(r) {

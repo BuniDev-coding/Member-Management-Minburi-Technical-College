@@ -23,7 +23,6 @@ GET|PUT /api/app-settings · GET|DELETE /api/activity-logs
 """
 import csv
 import io
-import secrets
 from datetime import date, datetime, timedelta
 
 from flask import Blueprint, Response, g, jsonify, request
@@ -33,7 +32,9 @@ from sqlalchemy.exc import IntegrityError
 from models import (db, Application, AppSetting, Club, Department, News, Student, ActivityLog, Notification,
                     FormOption, APP_STATUSES, MEMBER_LEVELS, NEWS_TYPES)
 from utils.applications import notify, activity, link_member, reg_no_taken, suggest_reg_no, clean_image
-from utils.auth import error, login_required, permission_required
+from utils.auth import (error, login_required, permission_required, org_wide_required, scope_applications,
+                        can_access_application, club_scope)
+from utils.security import temp_password, digits_only, national_id_problem, hash_national_id
 from utils.validators import ValidationError, clean_str, parse_bool, parse_date, parse_int, EMAIL_RE
 
 bp = Blueprint("applications", __name__, url_prefix="/api")
@@ -45,7 +46,15 @@ def _me():
 
 
 def _app(aid):
-    return db.get_or_404(Application, aid, description="ไม่พบใบสมัคร")
+    a = db.get_or_404(Application, aid, description="ไม่พบใบสมัคร")
+    if not can_access_application(a):   # นอกขอบเขตชมรมของนายทะเบียนชมรม → ทำเหมือนไม่มี
+        from flask import abort
+        abort(404, description="ไม่พบใบสมัคร")
+    return a
+
+
+def _scoped():
+    return scope_applications(Application.query)
 
 
 def _ok(a, message):
@@ -56,7 +65,7 @@ def _ok(a, message):
 # ใบสมัคร
 # =====================================================================
 def _filtered(args):
-    q = Application.query
+    q = _scoped()
     t, st = args.get("type"), args.get("status")
     if t in ("10", "06"):
         q = q.filter(Application.form_type == t)
@@ -90,22 +99,24 @@ def list_apps():
     per = min(max(parse_int(request.args.get("per_page")) or 15, 1), 200)
     total = q.count()
     items = [a.to_summary() for a in q.offset((page - 1) * per).limit(per)]
-    counts = {s: Application.query.filter_by(status=s).count() for s in APP_STATUSES}
-    counts["returned"] = Application.query.filter(Application.status == "draft",
-                                                  Application.return_note.isnot(None)).count()
-    counts["all"] = Application.query.count()
-    majors = sorted({m for (m,) in db.session.query(Application.major_name).distinct() if m})
-    clubs = sorted({c for (c,) in db.session.query(Application.club_name).distinct() if c})
+    counts = {s: _scoped().filter(Application.status == s).count() for s in APP_STATUSES}
+    counts["returned"] = _scoped().filter(Application.status == "draft", Application.return_note.isnot(None)).count()
+    counts["all"] = _scoped().count()
+    majors = sorted({m for (m,) in scope_applications(db.session.query(Application.major_name)).distinct() if m})
+    clubs = sorted({c for (c,) in scope_applications(db.session.query(Application.club_name)).distinct() if c})
     return jsonify({"success": True, "items": items, "total": total, "page": page, "per_page": per,
-                    "pages": (total + per - 1) // per, "counts": counts, "majors": majors, "clubs": clubs})
+                    "pages": (total + per - 1) // per, "counts": counts, "majors": majors, "clubs": clubs,
+                    "scope_club_id": club_scope()})
 
 
 @bp.get("/applications/stats")
 @login_required
 def stats():
-    A = Application.query
-    c = {s: A.filter_by(status=s).count() for s in APP_STATUSES}
-    pending = A.filter_by(status="submitted").order_by(Application.submitted_at).limit(7).all()
+    A = _scoped()
+    c = {s: A.filter(Application.status == s).count() for s in APP_STATUSES}
+    # รายชื่อผู้สมัคร (ข้อมูลส่วนบุคคล) แสดงเฉพาะผู้มีสิทธิ์พิจารณาใบสมัคร — ที่เหลือเห็นเฉพาะตัวเลข
+    pending = (A.filter(Application.status == "submitted").order_by(Application.submitted_at).limit(7).all()
+               if g.user.has_permission(PERM) else [])
     today = date.today()
     months = []
     for i in range(11, -1, -1):
@@ -118,13 +129,14 @@ def stats():
         months.append({"y": y, "m": m, "n": A.filter(Application.submitted_at >= start,
                                                      Application.submitted_at < end).count()})
     return jsonify({"success": True, "counts": c, "pending": [a.to_summary() for a in pending], "months": months,
-                    "students": Student.query.count(), "settings": AppSetting.get().to_dict(private=False)})
+                    "students": Student.query.count() if g.user.org_wide else None,
+                    "settings": AppSetting.get().to_dict(private=False)})
 
 
 @bp.get("/applications/summary")
 @permission_required(PERM, "reports")
 def summary():
-    rows = Application.query.all()
+    rows = _scoped().all()
     keys = [("10", "submitted"), ("10", "approved"), ("10", "rejected"), ("06", "submitted"), ("06", "approved")]
 
     def group(attr, labels):
@@ -137,7 +149,8 @@ def summary():
         return out
     majors = sorted({a.major_name for a in rows if a.major_name} | {d.name for d in Department.query})
     levels = FormOption.names("education_level")
-    clubs = sorted({a.club_name for a in rows if a.club_name} | {c.name for c in Club.query})
+    club_q = Club.query if club_scope() is None else Club.query.filter(Club.id == club_scope())
+    clubs = sorted({a.club_name for a in rows if a.club_name} | {c.name for c in club_q})
     decided = sum(1 for a in rows if a.status in ("approved", "rejected"))
     applied = {a.student_id for a in rows if a.status != "draft"}
     st = AppSetting.get()
@@ -156,7 +169,8 @@ def summary():
             "members06": sum(1 for a in rows if a.form_type == "06" and a.status == "approved"),
             "pending": sum(1 for a in rows if a.status == "submitted"),
             "rate": round(sum(1 for a in rows if a.status == "approved") / decided * 100) if decided else None,
-            "not_applied": Student.query.filter(Student.id.notin_(applied or [0])).count(),
+            "not_applied": (Student.query.filter(Student.id.notin_(applied or [0])).count()
+                            if g.user.org_wide else None),
         },
     })
 
@@ -211,6 +225,30 @@ def get_app(aid):
     return jsonify({"success": True, "item": d})
 
 
+SIGN_MISSING = {
+    "me": "ลายมือชื่อของคุณ (ผู้อนุมัติ) — ตั้งที่เมนู “ลายมือชื่อของฉัน”",
+    "president": "ชื่อและลายมือชื่อประธานชมรม — เพิ่มที่หน้า “สาขาวิชา & ชมรม”",
+    "advisor": "ชื่อและลายมือชื่อครูที่ปรึกษาชมรม — เพิ่มที่หน้า “สาขาวิชา & ชมรม”",
+}
+
+
+def _sign_missing(a):
+    """ลายมือชื่อที่ยังขาดก่อนอนุมัติ: ผู้อนุมัติต้องมีลายมือชื่อเสมอ · อวท.06 ต้องมีของประธานและครูที่ปรึกษาชมรม"""
+    miss = [] if g.user.signature else ["me"]
+    if a.form_type == "06":
+        c = a.club
+        if not (c and c.president_name and c.president_signature):
+            miss.append("president")
+        if not (c and c.advisor_name and c.advisor_signature):
+            miss.append("advisor")
+    return miss
+
+
+def _sign_error(a, miss):
+    return error("ยังอนุมัติไม่ได้ — ต้องมีลายมือชื่อครบก่อน: " + " · ".join(SIGN_MISSING[k].split(" — ")[0] for k in miss),
+                 422, missing=miss, club_id=a.club_id if a.form_type == "06" else None)
+
+
 def _approve(a, x, s):
     no, reg_date = x["no"], x["date"]
     o = a.off
@@ -218,20 +256,21 @@ def _approve(a, x, s):
         o.setdefault("levels", {})[x.get("lvl") or "school"] = {"no": no, "date": reg_date.isoformat()}
     else:
         o.update({"approve": True, "reason": "", "regNo": no, "regDate": reg_date.isoformat()})
-        for k in ("president", "advisor", "comment"):
-            if x.get(k) is not None:
-                o[k] = x[k]
+        c = a.club   # ชื่อประธาน/ครูที่ปรึกษาจากข้อมูลชมรม (ให้ตรงกับลายมือชื่อที่บันทึกไว้)
+        o["president"], o["advisor"] = c.president_name, c.advisor_name
+        if x.get("comment") is not None:
+            o["comment"] = x["comment"]
         if no == suggest_reg_no(a, s):   # ใช้เลขที่ระบบเสนอ → เลื่อนลำดับถัดไป
             s.reg_seq_06 = (s.reg_seq_06 or 0) + 1
-    if x.get("sign"):
-        o["signed"], o["regName"] = True, s.registrar_name or ""
+    # ชื่อผู้อนุมัติ (ADMIN/นายทะเบียนที่กดอนุมัติ) ลงในแบบฟอร์มเสมอ — ลายมือชื่อใส่เมื่อเลือก "ลงนาม"
+    o["regName"], o["regBy"], o["signed"] = g.user.display_name, g.user.id, True
     a.off = o
     now = datetime.now()
     a.status, a.approved_at, a.approved_by, a.updated_at = "approved", now, g.user.id, now
     a.reject_reason, a.return_note = None, None
     a.add_log(f"เจ้าหน้าที่อนุมัติและขึ้นทะเบียน เลขที่ {no}", _me())
     if a.form_type == "10" and x.get("add_member", True):
-        link_member(a, no, reg_date, x.get("lvl") or "school", s.registrar_name, g.user.id)
+        link_member(a, no, reg_date, x.get("lvl") or "school", g.user.display_name, g.user.id)
     if x.get("noti", True):
         notify(a.student_id, f"ใบสมัคร {a.label()} ได้รับการอนุมัติแล้ว ทะเบียนเลขที่ {no}", a.id)
     activity(_me(), f"อนุมัติ {a.label()} — {a.full_name}")
@@ -248,6 +287,9 @@ def approve(aid):
         return error("กรุณากรอกทะเบียนเลขที่", 422, errors={"no": "กรุณากรอกทะเบียนเลขที่"})
     if reg_no_taken(a.form_type, no, a.id):
         return error("ทะเบียนเลขที่นี้ถูกใช้แล้ว", 409, errors={"no": "ทะเบียนเลขที่นี้ถูกใช้แล้ว"})
+    miss = _sign_missing(a)
+    if miss:
+        return _sign_error(a, miss)
     lvl = d.get("lvl") or "school"
     if lvl not in MEMBER_LEVELS:
         return error("ระดับสมาชิกไม่ถูกต้อง")
@@ -255,8 +297,7 @@ def approve(aid):
         reg_date = parse_date(d.get("date")) or date.today()
     except ValidationError:
         return error("วันที่ไม่ถูกต้อง", 422, errors={"date": "วันที่ไม่ถูกต้อง"})
-    _approve(a, {"no": no, "date": reg_date, "lvl": lvl, "sign": parse_bool(d.get("sign", True)),
-                 "president": clean_str(d.get("president"), 150), "advisor": clean_str(d.get("advisor"), 150),
+    _approve(a, {"no": no, "date": reg_date, "lvl": lvl,
                  "comment": clean_str(d.get("comment"), 255), "noti": parse_bool(d.get("noti", True)),
                  "add_member": parse_bool(d.get("add_member", True))}, s)
     db.session.commit()
@@ -268,22 +309,26 @@ def approve(aid):
 def bulk_approve():
     ids = [parse_int(i) for i in (request.get_json(silent=True) or {}).get("ids") or []]
     s = AppSetting.get()
-    rows = Application.query.filter(Application.id.in_([i for i in ids if i]), Application.status == "submitted").all()
-    done, skipped = 0, []
+    rows = _scoped().filter(Application.id.in_([i for i in ids if i]), Application.status == "submitted").all()
+    if not g.user.signature:
+        return error("ยังอนุมัติไม่ได้ — กรุณาตั้งลายมือชื่อของคุณก่อน (เมนู “ลายมือชื่อของฉัน”)", 422, missing=["me"])
+    done, skipped, nosig = 0, [], []
     for a in rows:
+        if _sign_missing(a):   # ชมรมยังไม่มีลายมือชื่อประธาน/ครูที่ปรึกษา
+            nosig.append(a.label())
+            continue
         no = suggest_reg_no(a, s)
         if reg_no_taken(a.form_type, no, a.id):
             skipped.append(a.label())
             continue
-        c = a.club
-        _approve(a, {"no": no, "date": date.today(), "lvl": "school", "sign": True,
-                     "president": c.president_name if c else None, "advisor": c.advisor_name if c else None,
+        _approve(a, {"no": no, "date": date.today(), "lvl": "school",
                      "comment": "เห็นควรอนุมัติให้เป็นสมาชิกชมรม"}, s)
         db.session.flush()
         done += 1
     db.session.commit()
-    msg = f"อนุมัติ {done} รายการแล้ว" + (f" (ข้าม {len(skipped)} รายการ เลขทะเบียนซ้ำ)" if skipped else "")
-    return jsonify({"success": True, "message": msg, "done": done, "skipped": skipped})
+    msg = f"อนุมัติ {done} รายการแล้ว" + (f" (ข้าม {len(skipped)} รายการ เลขทะเบียนซ้ำ)" if skipped else "") \
+        + (f" (ข้าม {len(nosig)} รายการ ชมรมยังไม่มีลายมือชื่อประธาน/ครูที่ปรึกษา)" if nosig else "")
+    return jsonify({"success": True, "message": msg, "done": done, "skipped": skipped + nosig})
 
 
 @bp.post("/applications/<int:aid>/reject")
@@ -406,10 +451,9 @@ def save_officer(aid):
             o["regDate"] = rd.isoformat() if rd else ""
     except ValidationError:
         return error("วันที่ไม่ถูกต้อง", 422)
-    if parse_bool(d.get("sign")):
-        o["signed"], o["regName"] = True, s.registrar_name or ""
-    else:
-        o["signed"], o["regName"] = False, ""
+    if not o.get("regBy"):   # ยังไม่มีผู้ลงนาม (หรือเป็นข้อมูลเดิม) → ใช้ผู้ที่บันทึกตอนนี้
+        o["regName"], o["regBy"] = g.user.display_name, g.user.id
+    o["signed"] = parse_bool(d.get("sign"))
     a.off = o
     a.updated_at = datetime.now()
     a.add_log("เจ้าหน้าที่บันทึกข้อมูลส่วน “บันทึกของเจ้าหน้าที่”", _me())
@@ -429,6 +473,7 @@ def save_note(aid):
 
 @bp.delete("/applications/<int:aid>")
 @permission_required(PERM)
+@org_wide_required
 def delete_app(aid):
     a = _app(aid)
     label, name = a.label(), a.full_name
@@ -445,7 +490,8 @@ def delete_app(aid):
 @login_required
 def list_clubs():
     items = []
-    for c in Club.query.order_by(Club.name):
+    q = Club.query if club_scope() is None else Club.query.filter(Club.id == club_scope())
+    for c in q.order_by(Club.name):
         d = c.to_dict()
         d["member_count"] = Application.query.filter_by(form_type="06", status="approved", club_id=c.id).count()
         d["pending_count"] = Application.query.filter_by(form_type="06", status="submitted", club_id=c.id).count()
@@ -457,20 +503,33 @@ def list_clubs():
 @permission_required(PERM)
 def club_members(cid):
     c = db.get_or_404(Club, cid, description="ไม่พบชมรม")
+    if club_scope() not in (None, c.id):
+        return error("ไม่พบชมรม", 404)
     rows = (Application.query.filter_by(form_type="06", status="approved", club_id=c.id)
             .order_by(Application.approved_at).all())
     return jsonify({"success": True, "club": c.to_dict(), "items": [a.to_summary() for a in rows]})
 
 
+def _club_leaders(c, d):
+    """ชื่อ + ลายมือชื่อประธานชมรม / ครูที่ปรึกษา (ลายมือชื่อเปลี่ยนเฉพาะเมื่อส่งมา, '' = ลบ)"""
+    c.advisor_name = clean_str(d.get("advisor_name"), 150)
+    c.president_name = clean_str(d.get("president_name"), 150)
+    for k in ("advisor_signature", "president_signature"):
+        if k in d:
+            setattr(c, k, clean_image(d.get(k), k))
+
+
 def _club_from(c, d):
+    if not g.user.club_manager:   # นายทะเบียน อวท.06 ประจำชมรม: แก้ได้เฉพาะประธาน/ครูที่ปรึกษา
+        _club_leaders(c, d)
+        return
     name = clean_str(d.get("name"), 150)
     if not name:
         raise ValidationError({"name": "กรุณากรอกชื่อชมรม"})
     c.name = name
     dep = db.session.get(Department, parse_int(d.get("department_id")) or 0)
     c.department_id = dep.id if dep else None
-    c.advisor_name = clean_str(d.get("advisor_name"), 150)
-    c.president_name = clean_str(d.get("president_name"), 150)
+    _club_leaders(c, d)
     c.is_active = parse_bool(d.get("is_active", True))
 
 
@@ -489,21 +548,41 @@ def _save_club(c, is_new):
     return jsonify({"success": True, "message": "บันทึกชมรมแล้ว", "item": c.to_dict()}), (201 if is_new else 200)
 
 
+CLUB_FORBIDDEN = "บัญชีนี้ไม่มีสิทธิ์จัดการชมรม (เฉพาะ ADMIN และนายทะเบียนที่ดูแล อวท.06)"
+
+
 @bp.post("/clubs")
 @permission_required(PERM)
 def create_club():
+    if not g.user.club_manager:
+        return error(CLUB_FORBIDDEN, 403)
     return _save_club(Club(), True)
+
+
+@bp.get("/clubs/<int:cid>")
+@permission_required(PERM)
+def get_club(cid):
+    """ข้อมูลชมรมพร้อมลายมือชื่อ สำหรับหน้าแก้ไข"""
+    if not g.user.club_editor or club_scope() not in (None, cid):
+        return error("ไม่พบชมรม", 404)
+    return jsonify({"success": True, "item": db.get_or_404(Club, cid, description="ไม่พบชมรม").to_dict(signatures=True)})
 
 
 @bp.put("/clubs/<int:cid>")
 @permission_required(PERM)
 def update_club(cid):
+    if not g.user.club_editor:
+        return error(CLUB_FORBIDDEN, 403)
+    if club_scope() not in (None, cid):
+        return error("แก้ไขได้เฉพาะชมรมที่รับผิดชอบ", 403)
     return _save_club(db.get_or_404(Club, cid, description="ไม่พบชมรม"), False)
 
 
 @bp.delete("/clubs/<int:cid>")
 @permission_required(PERM)
 def delete_club(cid):
+    if not g.user.club_manager:
+        return error(CLUB_FORBIDDEN, 403)
     c = db.get_or_404(Club, cid, description="ไม่พบชมรม")
     db.session.delete(c)   # ใบสมัครเดิมยังเก็บชื่อชมรมไว้ (club_name)
     db.session.commit()
@@ -515,6 +594,7 @@ def delete_club(cid):
 # =====================================================================
 @bp.get("/news")
 @permission_required(PERM)
+@org_wide_required
 def list_news():
     rows = News.query.order_by(News.is_pinned.desc(), News.created_at.desc()).all()
     return jsonify({"success": True, "items": [n.to_dict() for n in rows], "types": NEWS_TYPES})
@@ -546,18 +626,21 @@ def _save_news(n, is_new):
 
 @bp.post("/news")
 @permission_required(PERM)
+@org_wide_required
 def create_news():
     return _save_news(News(), True)
 
 
 @bp.put("/news/<int:nid>")
 @permission_required(PERM)
+@org_wide_required
 def update_news(nid):
     return _save_news(db.get_or_404(News, nid, description="ไม่พบประกาศ"), False)
 
 
 @bp.delete("/news/<int:nid>")
 @permission_required(PERM)
+@org_wide_required
 def delete_news(nid):
     db.session.delete(db.get_or_404(News, nid, description="ไม่พบประกาศ"))
     db.session.commit()
@@ -569,6 +652,7 @@ def delete_news(nid):
 # =====================================================================
 @bp.get("/students")
 @permission_required(PERM)
+@org_wide_required
 def list_students():
     q = Student.query
     text = clean_str(request.args.get("q"))
@@ -601,6 +685,7 @@ def list_students():
 
 @bp.get("/students/<int:sid>")
 @permission_required(PERM)
+@org_wide_required
 def get_student(sid):
     s = db.get_or_404(Student, sid, description="ไม่พบบัญชี")
     d = s.to_dict()
@@ -610,25 +695,61 @@ def get_student(sid):
 
 @bp.put("/students/<int:sid>")
 @permission_required(PERM)
+@org_wide_required
 def update_student(sid):
     s, d = db.get_or_404(Student, sid, description="ไม่พบบัญชี"), request.get_json(silent=True) or {}
     errors = {}
     if "is_active" in d and len(d) == 1:
-        s.is_active = parse_bool(d["is_active"])
+        active = parse_bool(d["is_active"])
+        if s.is_active and not active:
+            s.revoke_sessions()
+        s.is_active = active
         activity(_me(), f"{'เปิดใช้' if s.is_active else 'ระงับ'}บัญชีนักเรียน @{s.username}")
         db.session.commit()
         return jsonify({"success": True, "message": "เปิดใช้งานบัญชีแล้ว" if s.is_active else "ระงับบัญชีแล้ว"})
-    for k, ln in (("prefix", 20), ("first_name", 100), ("last_name", 100), ("student_code", 13), ("phone", 10),
-                  ("level", 30), ("email", 150)):
+    for k, ln in (("prefix", 20), ("first_name", 100), ("last_name", 100), ("level", 30), ("email", 150)):
         if k in d:
             setattr(s, k, clean_str(d.get(k), ln))
+    for k in ("student_code", "phone"):
+        if k in d:
+            setattr(s, k, digits_only(d.get(k)) or None)
     if not s.first_name or not s.last_name:
         errors["first_name"] = "กรุณากรอกชื่อ–นามสกุล"
-    if s.email and not EMAIL_RE.match(s.email):
-        errors["email"] = "อีเมลไม่ถูกต้อง"
+    if not s.student_code or not (5 <= len(s.student_code) <= 13):
+        errors["student_code"] = "รหัสนักเรียน นักศึกษาต้องเป็นตัวเลข 5–13 หลัก"
+    elif Student.query.filter(Student.student_code == s.student_code, Student.id != s.id).first():
+        errors["student_code"] = "รหัสนักเรียนนี้มีบัญชีอื่นใช้แล้ว"
+    if s.phone and not (s.phone.startswith("0") and len(s.phone) in (9, 10)):
+        errors["phone"] = "เบอร์โทรศัพท์ 9–10 หลัก ขึ้นต้นด้วย 0"
+    if s.email:
+        s.email = s.email.lower()
+        if not EMAIL_RE.match(s.email):
+            errors["email"] = "อีเมลไม่ถูกต้อง"
+        elif Student.query.filter(db.func.lower(Student.email) == s.email, Student.id != s.id).first():
+            errors["email"] = "อีเมลนี้มีบัญชีอื่นใช้แล้ว"
     if "department_id" in d:
         dep = db.session.get(Department, parse_int(d.get("department_id")) or 0)
         s.department_id = dep.id if dep else None
+    # เลขประจำตัวประชาชน: นายทะเบียนบันทึก/แก้ไขให้ได้ (ตรวจบัตรนักเรียนก่อน) · ส่ง clear_national_id เพื่อลบ
+    nid = digits_only(d.get("national_id"))
+    if nid:
+        msg = national_id_problem(nid)
+        h = None if msg else hash_national_id(nid)
+        if msg:
+            errors["national_id"] = msg
+        elif Student.query.filter(Student.national_id_hash == h, Student.id != s.id).first():
+            errors["national_id"] = "เลขประจำตัวประชาชนนี้มีบัญชีอื่นใช้แล้ว"
+        else:
+            s.national_id_hash = h
+            activity(_me(), f"บันทึกเลขประจำตัวประชาชนของ @{s.username}")
+    elif parse_bool(d.get("clear_national_id", False)):
+        s.national_id_hash = None
+        activity(_me(), f"ลบเลขประจำตัวประชาชนของ @{s.username}")
+    if "birth_date" in d:
+        try:
+            s.birth_date = parse_date(d.get("birth_date"))
+        except ValidationError:
+            errors["birth_date"] = "วันเกิดไม่ถูกต้อง"
     if errors:
         db.session.rollback()
         return error(next(iter(errors.values())), 422, errors=errors)
@@ -636,25 +757,31 @@ def update_student(sid):
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
-        return error("รหัสนักเรียนนี้มีบัญชีอื่นใช้แล้ว", 409, errors={"student_code": "รหัสนักเรียนซ้ำ"})
+        return error("รหัสนักเรียนหรือเลขประจำตัวประชาชนนี้มีบัญชีอื่นใช้แล้ว", 409)
     return jsonify({"success": True, "message": "บันทึกแล้ว"})
 
 
 @bp.post("/students/<int:sid>/reset-password")
 @permission_required(PERM)
+@org_wide_required
 def reset_student_password(sid):
     s = db.get_or_404(Student, sid, description="ไม่พบบัญชี")
-    pw = (request.get_json(silent=True) or {}).get("password") or secrets.token_urlsafe(6)[:8]
-    if len(pw) < 6:
-        return error("รหัสผ่านอย่างน้อย 6 ตัว", 422, errors={"password": "รหัสผ่านอย่างน้อย 6 ตัว"})
-    s.set_password(pw)
-    activity(_me(), f"รีเซ็ตรหัสผ่าน @{s.username}")
+    pw = (request.get_json(silent=True) or {}).get("password") or temp_password()
+    from utils.security import password_problem
+    msg = password_problem(pw, s.username)
+    if msg:
+        return error(msg, 422, errors={"password": msg})
+    s.set_password(pw, must_change=True)   # นักเรียนต้องตั้งรหัสผ่านใหม่เองเมื่อเข้าสู่ระบบ
+    s.revoke_sessions()
+    activity(_me(), f"ออกรหัสผ่านชั่วคราวให้นักเรียน @{s.username}")
     db.session.commit()
-    return jsonify({"success": True, "message": "รีเซ็ตรหัสผ่านแล้ว", "password": pw})
+    return jsonify({"success": True, "message": "ออกรหัสผ่านชั่วคราวแล้ว นักเรียนต้องเปลี่ยนรหัสผ่านเมื่อเข้าสู่ระบบ",
+                    "password": pw})
 
 
 @bp.delete("/students/<int:sid>")
 @permission_required(PERM)
+@org_wide_required
 def delete_student(sid):
     s = db.get_or_404(Student, sid, description="ไม่พบบัญชี")
     name = s.username
@@ -672,6 +799,7 @@ def delete_student(sid):
 # =====================================================================
 @bp.get("/app-settings")
 @permission_required(PERM, "settings")
+@org_wide_required
 def get_settings():
     return jsonify({"success": True, "settings": AppSetting.get().to_dict(),
                     "counts": {"students": Student.query.count(), "applications": Application.query.count()}})
@@ -679,6 +807,7 @@ def get_settings():
 
 @bp.put("/app-settings")
 @permission_required(PERM, "settings")
+@org_wide_required
 def save_settings():
     s, d = AppSetting.get(), request.get_json(silent=True) or {}
     try:
@@ -696,11 +825,6 @@ def save_settings():
             s.registrar_signature = clean_image(d.get("registrar_signature"), "registrar_signature")
     except ValidationError as e:
         return error(str(e), 422, errors=e.errors)
-    if d.get("resign"):   # อัปเดตชื่อนายทะเบียนในใบสมัครที่ลงนามแล้ว
-        for a in Application.query.filter(Application.officer.like('%"signed": true%')):
-            o = a.off
-            o["regName"] = s.registrar_name or ""
-            a.off = o
     activity(_me(), "แก้ไขการตั้งค่าการรับสมัคร")
     db.session.commit()
     return jsonify({"success": True, "message": "บันทึกการตั้งค่าแล้ว — มีผลกับหน้าบ้านทันที",
@@ -709,6 +833,7 @@ def save_settings():
 
 @bp.get("/activity-logs")
 @permission_required(PERM, "settings")
+@org_wide_required
 def activity_logs():
     rows = ActivityLog.query.order_by(ActivityLog.id.desc()).limit(200).all()
     return jsonify({"success": True, "items": [r.to_dict() for r in rows]})
@@ -716,6 +841,7 @@ def activity_logs():
 
 @bp.delete("/activity-logs")
 @permission_required(PERM, "settings")
+@org_wide_required
 def clear_logs():
     ActivityLog.query.filter(ActivityLog.created_at < datetime.now() - timedelta(seconds=1)).delete()
     db.session.commit()

@@ -1185,3 +1185,157 @@ a.stat-card:hover { border-color: #CDBFB8; }
   body.page-report .rp-blank { display: inline-block; width: 120pt; border-bottom: 1px dotted #000; }
   body.page-report .rp-printed { font-size: 8.5pt; color: #666; text-align: right; margin-top: 14pt !important; }
 }
+
+/* ---- เงื่อนไขรหัสผ่าน (แสดงสถานะทันทีขณะพิมพ์) ---- */
+.pw-rules { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); margin: -4px 0 4px; }
+.pw-rules:empty { display: none; }
+.pw-rules span { display: inline-flex; align-items: center; gap: 5px; }
+.pw-rules span::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--border); flex: none; }
+.pw-rules span.ok { color: var(--success); }
+.pw-rules span.ok::before { background: var(--success); }
+.temp-pw { font-size: 22px; text-align: center; letter-spacing: 1px; user-select: all; font-family: ui-monospace, Consolas, monospace; }
+.badge.gold { background: var(--gold-soft); color: var(--gold-dark); }
+.badge.blue { background: #E6F2FA; color: #0B6A9E; }
+.perm-grid label:has(input:disabled) { opacity: .55; }
+.bd-row { display: grid; grid-template-columns: 1fr 1.6fr 1.2fr; gap: 8px; }
+
+/* เลือกขอบเขตงานนายทะเบียน (อวท.10 / อวท.06 / รวม) */
+.scope-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.scope-pick .option-box { margin: 0; }
+@media (max-width: 640px) { .scope-pick { grid-template-columns: 1fr; } }
+
+/* หน้าเข้าสู่ระบบ (จอกว้าง): กรอบสูงพอดีหน้าจอ ฝั่งซ้ายอยู่กับที่ เลื่อนเฉพาะฟอร์มฝั่งขวา */
+@media (min-width: 901px) {
+  .login-page { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  .login-shell { height: min(760px, calc(100dvh - 48px)); min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .login-art { min-height: 0; overflow: hidden; }
+  .login-form { min-height: 0; overflow-y: auto; overscroll-behavior: contain; justify-content: safe center; scrollbar-gutter: stable; }
+}
+@media (min-width: 901px) and (max-height: 720px) {
+  .login-art .feat { display: none; }
+  .login-art h1 { font-size: 28px; }
+  .login-art .logo { width: 104px; height: 104px; }
+}
+
+/* ปุ่มรูปตา แสดง/ซ่อนรหัสผ่าน (UI.passwordEyes) */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap > .input { padding-right: 44px; }
+.pw-wrap > .toggle-pass, .input-icon > .toggle-pass { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--muted); }
+.pw-wrap > .toggle-pass:hover, .input-icon > .toggle-pass:hover, .toggle-pass[aria-pressed="true"] { color: var(--primary); }
+.input-icon > .input[type=password], .input-icon > .input[data-eye] { padding-right: 44px; }
+input[type=password]::-ms-reveal, input[type=password]::-ms-clear { display: none; }
+
+/* หน้ายินดีต้อนรับ: ปุ่มเลือกประเภทผู้ใช้แบบนูนเล็กน้อย (ยกขึ้นเมื่อชี้ · ยุบลงเมื่อกด) — ไอคอน/ลูกศรคงแบบเดิม */
+#paneChoose .role-pick { gap: 16px; }
+#paneChoose .role-pick button {
+  border-radius: 14px; background: linear-gradient(180deg, #FFFFFF 0%, #FFFBF2 100%); border: 1px solid #EADFC6;
+  box-shadow: 0 3px 0 #EADBB8, 0 4px 10px rgba(86, 13, 13, .05);
+  transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease, background .14s ease;
+}
+#paneChoose .role-pick button:hover {
+  transform: translateY(-2px); border-color: #DCC28A; background: linear-gradient(180deg, #FFFFFF 0%, #FFF6E2 100%);
+  box-shadow: 0 4px 0 #E2CD9C, 0 8px 16px rgba(86, 13, 13, .07);
+}
+#paneChoose .role-pick button:active { transform: translateY(2px); box-shadow: 0 1px 0 #E2CD9C, 0 2px 4px rgba(86, 13, 13, .05); }
+#paneChoose .role-pick button:focus { outline: none; }
+#paneChoose .role-pick button:focus-visible { outline: 3px solid rgba(153, 27, 27, .3); outline-offset: 3px; }
+#paneChoose .role-pick b { color: var(--primary-dark); }
+@media (prefers-reduced-motion: reduce) {
+  #paneChoose .role-pick button, #paneChoose .role-pick button:hover, #paneChoose .role-pick button:active { transform: none; }
+}
+
+/* =====================================================================
+   แถบด้านบน (header) แบบการ์ดลอย: ชื่อหน้า · วันที่ / กระดิ่ง / โปรไฟล์ด้านขวา · เส้นไล่สีแดง→ทองด้านล่าง
+   ===================================================================== */
+.header {
+  position: sticky; top: 12px; z-index: 45;
+  gap: 14px; padding: 12px 18px; margin-bottom: 22px;
+  background: rgba(255, 255, 255, .88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border: 1px solid rgba(232, 222, 205, .9); border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(86, 13, 13, .06), 0 1px 2px rgba(86, 13, 13, .04);
+}
+.header::after {
+  content: ''; position: absolute; left: 24px; right: 24px; bottom: -1px; height: 3px; border-radius: 3px;
+  background: linear-gradient(90deg, var(--primary) 0%, #C0392B 35%, var(--gold) 75%, var(--gold-2) 100%);
+  opacity: .85; pointer-events: none;
+}
+.header .page-title { font-size: 19px; }
+.header .page-title small { font-size: 13px; margin-top: 0; }
+.header-right { gap: 8px; }
+.header-date {
+  height: 38px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 500;
+  background: #FBF7F0; border: 1px solid #EFE6D6; color: var(--text);
+}
+.header .bell-btn { width: 38px; height: 38px; border-radius: 999px; background: #FBF7F0; border: 1px solid #EFE6D6; }
+.header .bell-btn:hover { background: var(--gold-soft); }
+.header .profile-btn { border-radius: 999px; padding: 3px 14px 3px 3px; background: #fff; border-color: #EFE6D6; }
+.header .profile-btn .avatar { border-radius: 50%; width: 32px; height: 32px; }
+.header .profile-btn:hover { background: #FBF7F0; }
+@media (max-width: 768px) {
+  .header { top: 8px; padding: 10px 12px; border-radius: 14px; gap: 10px; }
+  .header::after { left: 16px; right: 16px; }
+  .header .page-title { font-size: 17px; }
+}
+@media print { .header { position: static; box-shadow: none; } .header::after { display: none; } }
+/* ปุ่ม/ข้อมูลภายในแถบด้านบน: ไม่มีกรอบ ไม่มีพื้นวงกลม (มีพื้นจางๆ เฉพาะตอนชี้) */
+.header .header-date, .header .bell-btn, .header .profile-btn, .header .menu-toggle {
+  background: transparent; border: 0; box-shadow: none;
+}
+.header .header-date { padding: 0 6px; }
+.header .bell-btn:hover, .header .profile-btn:hover, .header .menu-toggle:hover { background: rgba(153, 27, 27, .06); }
+.header .profile-btn { padding: 3px 8px 3px 3px; }
+
+/* =====================================================================
+   มุมโค้งทั้งระบบ (ทับค่าแบบเรียบเดิมที่ใช้ 4–8px)
+   การ์ด 16 · ปุ่ม/ช่องกรอก 10 · ป้าย/สถานะ ทรงแคปซูล
+   ===================================================================== */
+:root { --radius: 16px; --radius-sm: 10px; }
+.card, .stat-card, .banner, .alert-card, .closed-box, .open-status > div { border-radius: var(--radius); }
+.btn, .input, .select, .textarea, .pager button, .option-box, .perm-grid .check, .list-item.selected, .picker-item, .addr-item, .color-chip { border-radius: 10px; }
+.icon-btn { border-radius: 10px; }
+.icon-btn.sm { border-radius: 8px; }
+.badge, .status, .app-badge { border-radius: 999px; }
+.nav-item { border-radius: 12px; }
+.tabs.tabs-block { border-radius: 12px; }
+.tabs.tabs-block .tab { border-radius: 9px; }
+.dropdown { border-radius: 14px; }
+.toast { border-radius: 12px; }
+.save-bar { border-radius: 14px; }
+.staff-note, .login-error { border-radius: 12px; }
+.modal { border-radius: 20px; }
+.modal-foot { border-radius: 0 0 20px 20px; }
+.modal.confirm { border-radius: 18px; }
+.login-shell { border-radius: 20px; }
+.empty-row, .gallery-item { border-radius: 12px; }
+/* หัวตารางโค้งเข้ากับการ์ด */
+.table thead th:first-child { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
+.table thead th:last-child { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
+@media (max-width: 768px) {
+  .modal { border-radius: 20px 20px 0 0; }
+  .modal-foot { border-radius: 0; }
+  .modal.confirm { border-radius: 18px; }
+}
+
+/* ---- ลายมือชื่อรายบุคคล (หน้าตั้งค่าระบบ) ---- */
+.sig-owner { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px;
+  background: var(--gold-soft, #FFF6DD); color: var(--text, #2B2B2B); line-height: 1.55; }
+.sig-owner svg { width: 18px; height: 18px; flex: none; margin-top: 3px; }
+.sig-owner small { color: var(--text-2, #6B6B6B); }
+.staff-sigs { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; display: grid; gap: 2px; }
+.staff-sigs .ss-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 6px; }
+.staff-sigs .ss-head small, .staff-sigs .ss-row small { color: var(--text-2, #6B6B6B); }
+.staff-sigs .ss-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.staff-sigs .ss-row > span:first-child { display: grid; }
+.staff-sigs .ss-row > span:first-child small { font-weight: 400; }
+.staff-sigs > .hint { padding-top: 6px; }
+#staffCard .staff-sigs { border: 0; padding: 0; }
+.staff-sigs .ss-row:first-child { border-top: 0; }
+
+/* ---- เตือนลายมือชื่อไม่ครบก่อนอนุมัติ ---- */
+.miss-list { display: grid; gap: 8px; }
+.miss-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: #FDECEC; color: #7A1A1A; }
+.miss-item svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.miss-item span { display: grid; }
+.miss-item small { color: #9A4A4A; }
+.sig-ok { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: #E7F5EC; color: #17703D; }
+.sig-ok svg { width: 18px; height: 18px; flex: none; }

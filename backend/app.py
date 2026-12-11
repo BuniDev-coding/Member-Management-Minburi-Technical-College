@@ -59,6 +59,31 @@ def create_app(config_class=Config):
         from seed_defaults import ensure_defaults
         ensure_defaults()
 
+    # ---- ตรวจสุขภาพระบบ (ใช้กับ Docker HEALTHCHECK / load balancer) -------
+    @app.get("/api/health")
+    def health():
+        from sqlalchemy import text
+        try:
+            db.session.execute(text("SELECT 1"))
+            ok = True
+        except Exception:   # noqa: BLE001
+            db.session.rollback()
+            ok = False
+        return jsonify({"success": ok, "status": "ok" if ok else "database_error",
+                        "database": db.engine.dialect.name}), (200 if ok else 503)
+
+    # ---- Header ความปลอดภัย --------------------------------------------
+    @app.after_request
+    def security_headers(resp):
+        from flask import request
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        # ลิงก์รีเซ็ตรหัสผ่านมี token ใน URL — ห้ามส่งต่อไปเว็บอื่นผ่าน Referer
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        if request.path.startswith("/api/") and not request.path.startswith("/api/files/"):
+            resp.headers.setdefault("Cache-Control", "no-store")
+        return resp
+
     # ---- จัดการ error ให้ตอบเป็น JSON -----------------------------------
     @app.errorhandler(RequestEntityTooLarge)
     def too_large(_e):

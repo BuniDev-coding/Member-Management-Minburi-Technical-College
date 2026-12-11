@@ -82,8 +82,55 @@
   const done = (r) => { toast(r.message); load(); };
   const chk = (name, label, sub, on = true) => `<div class="field col-12"><label class="check option-box"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span></label></div>`;
 
+  // ผู้ลงนาม = ADMIN/นายทะเบียนที่กดอนุมัติ (ชื่อลงในแบบฟอร์มเสมอ) — ลายมือชื่อมาจาก "ลายมือชื่อของฉัน"
+  const signInfo = (on, who) => {
+    const me = Auth.user || {};
+    const name = who || me.display_name || me.full_name || '';
+    const mine = !who || who === (me.display_name || me.full_name);
+    const warn = mine && !me.has_signature
+      ? ` <span style="color:var(--warning,#B45309)">— คุณยังไม่ได้บันทึกลายมือชื่อ <a href="#" data-mysig>ตั้งค่าลายมือชื่อ</a></span>` : '';
+    return `<div class="col-12 hint" style="margin:0">ผู้ลงนามในช่องนายทะเบียน: <b>${esc(name)}</b></div>`
+      + chk('sign', 'ลงลายมือชื่ออิเล็กทรอนิกส์', `ใส่ลายมือชื่อของผู้ลงนามในแบบฟอร์ม${warn}`, on);
+  };
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-mysig]')) return;
+    e.preventDefault();
+    if (window.signatureDialog) window.signatureDialog();
+  });
+
+  // ---- ตรวจลายมือชื่อก่อนอนุมัติ: ผู้อนุมัติต้องมีเสมอ · อวท.06 ต้องมีของประธานและครูที่ปรึกษาชมรม ----
+  const MISSING = {
+    me: ['ลายมือชื่อของคุณ (ผู้อนุมัติ)', 'ใช้ลงนามในช่องนายทะเบียนของแบบฟอร์ม'],
+    president: ['ชื่อและลายมือชื่อประธานชมรม', 'ใช้ลงนามในช่องประธานชมรมของแบบ อวท.๐๖'],
+    advisor: ['ชื่อและลายมือชื่อครูที่ปรึกษาชมรม', 'ใช้ลงนามในช่องครูที่ปรึกษาของแบบ อวท.๐๖'],
+  };
+  function signMissing() {
+    const c = a.form_type === '06' ? (a.club || {}) : null;
+    const miss = (Auth.user || {}).has_signature ? [] : ['me'];
+    if (c && !(c.president_name && c.has_president_signature)) miss.push('president');
+    if (c && !(c.advisor_name && c.has_advisor_signature)) miss.push('advisor');
+    return miss;
+  }
+  function missingModal(miss) {
+    const me = Auth.user || {}, club = miss.some(k => k !== 'me');
+    const canClub = me.club_edit !== false;
+    const m = UI.modal({
+      title: 'ยังอนุมัติไม่ได้', subtitle: 'ต้องมีลายมือชื่อครบก่อนจึงจะอนุมัติได้', icon: 'alert', size: 'sm',
+      body: `<div class="miss-list">${miss.map(k => `<div class="miss-item">${Icons.x}<span><b>${MISSING[k][0]}</b><small>${MISSING[k][1]}</small></span></div>`).join('')}</div>
+        ${club ? `<p class="hint" style="margin:12px 0 0">${a.club ? 'ชมรม: ' + esc(a.club.name) + ' · ' : ''}${canClub ? 'เพิ่มได้ที่หน้า “สาขาวิชา & ชมรม” › แก้ไขชมรม' : 'กรุณาติดต่อนายทะเบียนที่ดูแลชมรมนี้ให้เพิ่มลายมือชื่อ'}</p>` : ''}`,
+      footer: `<button type="button" class="btn btn-light" data-close>ปิด</button>
+        ${club && canClub && a.club ? `<a class="btn" href="clubs.html?edit=${a.club.id}">${Icons.book}เพิ่มลายมือชื่อชมรม</a>` : ''}
+        ${miss.includes('me') ? `<button type="button" class="btn btn-primary" data-mysign>${Icons.edit}ตั้งลายมือชื่อของฉัน</button>` : ''}`,
+    });
+    const b = m.el.querySelector('[data-mysign]');
+    if (b) b.addEventListener('click', () => { m.close(); window.signatureDialog && window.signatureDialog(); });
+  }
+
   const ACT = {
-    approve() {
+    async approve() {
+      try { await Auth.refresh(); } catch { /* ใช้ข้อมูลเดิม */ }
+      const miss = signMissing();
+      if (miss.length) return missingModal(miss);
       const is06 = a.form_type === '06', c = a.club || {};
       formModal({
         title: 'อนุมัติและขึ้นทะเบียน', subtitle: `${AVT.label(a)} · ${AVT.dispName(a.data)}`, icon: 'checkCircle', submitText: 'อนุมัติ',
@@ -91,19 +138,23 @@
           <div class="field col-6"><label for="ap_no">ทะเบียนเลขที่ <span class="req">*</span></label><input class="input" id="ap_no" name="no" value="${esc(a.suggest_reg_no || '')}"><span class="hint">ระบบเสนอเลขถัดไปให้อัตโนมัติ</span></div>
           <div class="field col-6"><label for="ap_date">วันที่ขึ้นทะเบียน</label><input class="input" id="ap_date" type="date" name="date" value="${today()}"></div>
           ${is06 ? `
-            <div class="field col-6"><label for="ap_pres">ประธานชมรม</label><input class="input" id="ap_pres" name="president" value="${esc(c.president_name || '')}"></div>
-            <div class="field col-6"><label for="ap_adv">ครูที่ปรึกษาชมรม</label><input class="input" id="ap_adv" name="advisor" value="${esc(c.advisor_name || '')}"></div>
+            <div class="field col-6"><label for="ap_pres">ประธานชมรม</label><input class="input" id="ap_pres" value="${esc(c.president_name || '')}" readonly><span class="hint">ลงลายมือชื่ออัตโนมัติ (จากข้อมูลชมรม)</span></div>
+            <div class="field col-6"><label for="ap_adv">ครูที่ปรึกษาชมรม</label><input class="input" id="ap_adv" value="${esc(c.advisor_name || '')}" readonly><span class="hint">ลงลายมือชื่ออัตโนมัติ (จากข้อมูลชมรม)</span></div>
             <div class="field col-12"><label for="ap_cm">ความเห็นประธานชมรม</label><input class="input" id="ap_cm" name="comment" value="เห็นควรอนุมัติให้เป็นสมาชิกชมรม"></div>`
           : `<div class="field col-12"><label for="ap_lvl">ระดับสมาชิก</label><select class="select" id="ap_lvl" name="lvl">${options(Object.entries(AVT.LEVELS).map(([k, v]) => ({ id: k, name: v })), { selected: 'school' })}</select></div>
             ${chk('add_member', 'เพิ่มเข้าทะเบียนสมาชิก (หน้าสมาชิก)', 'สร้างหรือเชื่อมข้อมูลสมาชิกจากรหัสนักศึกษา พร้อมเลขทะเบียนและที่อยู่')}`}
-          ${chk('sign', 'ลงนามนายทะเบียนอิเล็กทรอนิกส์', 'ใส่ชื่อและลายมือชื่อนายทะเบียนจากหน้าตั้งค่าลงในแบบฟอร์ม')}
+          <div class="col-12 sig-ok">${Icons.checkCircle}<span>ลงนามนายทะเบียนโดย <b>${esc((Auth.user || {}).display_name || '')}</b> พร้อมลายมือชื่ออิเล็กทรอนิกส์</span></div>
           ${chk('noti', 'แจ้งเตือนผู้สมัคร', 'ผู้สมัครจะเห็นผลในหน้าบ้านทันที')}`,
         onSubmit: async (f, m) => {
           if (!f.no.value.trim()) return m.invalid({ no: 'กรุณากรอกทะเบียนเลขที่' });
-          const body = { no: f.no.value.trim(), date: f.date.value, sign: f.sign.checked, noti: f.noti.checked };
-          if (is06) Object.assign(body, { president: f.president.value, advisor: f.advisor.value, comment: f.comment.value });
+          const body = { no: f.no.value.trim(), date: f.date.value, noti: f.noti.checked };
+          if (is06) Object.assign(body, { comment: f.comment.value });
           else Object.assign(body, { lvl: f.lvl.value, add_member: f.add_member.checked });
-          done(await API.post(`/api/applications/${id}/approve`, body));
+          try { done(await API.post(`/api/applications/${id}/approve`, body)); }
+          catch (e) {
+            if (!(e.data && e.data.missing)) throw e;
+            missingModal(e.data.missing);   // ข้อมูลเปลี่ยนระหว่างนั้น — เซิร์ฟเวอร์ตรวจซ้ำ
+          }
         },
       });
     },
@@ -168,7 +219,7 @@
           <div class="field col-4"><label for="of_ld">วันที่</label><input class="input" id="of_ld" type="date" name="leave_date" value="${esc(o.leaveDate || '')}"></div>`;
       formModal({
         title: 'บันทึกของเจ้าหน้าที่', subtitle: 'ข้อมูลส่วนล่างของแบบฟอร์ม ' + AVT.code(a.form_type), icon: 'edit', size: 'lg', note: false, submitText: 'บันทึกลงแบบฟอร์ม',
-        body: body + chk('sign', 'ลงนามนายทะเบียนอิเล็กทรอนิกส์', 'แสดงชื่อและลายมือชื่อนายทะเบียนในแบบฟอร์ม', !!o.signed),
+        body: body + signInfo(!!o.signed, o.regName),
         onSubmit: async (f) => {
           let p;
           if (is06) {

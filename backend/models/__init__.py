@@ -29,7 +29,7 @@ def _sqlite_pragma(dbapi_connection, connection_record):
         cur.close()
 
 
-from .user import User, ROLE_PERMISSIONS, ALL_PERMISSIONS  # noqa: E402,F401
+from .user import User, ROLES, FORM_SCOPES, ROLE_PERMISSIONS, ALL_PERMISSIONS  # noqa: E402,F401
 from .lookup import AcademicYear, Department, Position, FormOption, OPTION_CATEGORIES  # noqa: E402,F401
 from .address import Province, District, Subdistrict  # noqa: E402,F401
 from .election import Election, ElectionCandidate  # noqa: E402,F401

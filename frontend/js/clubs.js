@@ -4,23 +4,32 @@
   Layout.init({ active: 'clubs', title: 'สาขาวิชา & ชมรม', subtitle: 'สาขาวิชาของนักเรียน และชมรมวิชาชีพสำหรับใบสมัคร อวท.๐๖' });
   if (!Auth.require('applications')) return;
 
+  // สิทธิ์ชมรม (ตรวจซ้ำที่เซิร์ฟเวอร์):
+  //   canManage = เพิ่ม/ลบ/แก้ชื่อชมรมได้ทุกชมรม — ADMIN, นายทะเบียน อวท.10+06, นายทะเบียน อวท.06 ทุกชมรม
+  //   canEdit   = แก้ชื่อ + ลายมือชื่อประธาน/ครูที่ปรึกษา — รวมนายทะเบียน อวท.06 ประจำชมรม (เฉพาะชมรมตน)
+  const me = Auth.user || {};
+  const canManage = me.club_manage !== undefined ? me.club_manage : me.org_wide !== false;
+  const canEdit = me.club_edit !== undefined ? me.club_edit : true;
+  const clubOnly = me.org_wide === false;   // สาขาวิชา: เฉพาะระดับองค์การ
   const body = document.getElementById('clubBody');
   const add = document.getElementById('btnAddClub');
   add.innerHTML = Icons.plus + 'เพิ่มชมรม';
   add.addEventListener('click', () => edit());
+  add.hidden = !canManage;
   let items = [], deps = [];
 
   const depBody = document.getElementById('depBody');
   const addDep = document.getElementById('btnAddDep');
   addDep.innerHTML = Icons.plus + 'เพิ่มสาขาวิชา';
   addDep.addEventListener('click', () => editDep());
+  addDep.hidden = clubOnly;
 
   function renderDeps() {
     depBody.innerHTML = deps.map(d => {
       const nClub = items.filter(c => c.department_id === d.id).length;
       return `<tr><td class="text-muted">${esc(d.code || '-')}</td><td><b>${esc(d.name)}</b></td>
         <td class="num">${Fmt.number(d.student_count || 0)}</td><td class="num">${nClub || '-'}</td>
-        <td class="col-act"><button class="icon-btn sm" data-dmenu="${d.id}" aria-label="ตัวเลือก">${Icons.more}</button></td></tr>`;
+        <td class="col-act">${addDep.hidden ? '' : `<button class="icon-btn sm" data-dmenu="${d.id}" aria-label="ตัวเลือก">${Icons.more}</button>`}</td></tr>`;
     }).join('') || `<tr><td colspan="5">${emptyHtml('ยังไม่มีสาขาวิชา', 'กด "เพิ่มสาขาวิชา" เพื่อเริ่มต้น')}</td></tr>`;
     depBody.querySelectorAll('[data-dmenu]').forEach(b => b.addEventListener('click', () => {
       const d = deps.find(x => x.id === +b.dataset.dmenu);
@@ -61,8 +70,8 @@
       renderDeps();
       body.innerHTML = items.map(c => `<tr>
         <td><div class="p-main">${esc(c.name)}</div><div class="p-sub text-sm text-muted">${esc(c.department || 'ไม่ระบุสาขาวิชา')}</div></td>
-        <td>${esc(c.president_name || '-')}</td>
-        <td>${esc(c.advisor_name || '-')}</td>
+        <td>${esc(c.president_name || '-')}${sigTag(c.has_president_signature)}</td>
+        <td>${esc(c.advisor_name || '-')}${sigTag(c.has_advisor_signature)}</td>
         <td class="num"><button class="btn btn-sm btn-light" data-mem="${c.id}">${Fmt.number(c.member_count)} คน</button></td>
         <td class="num">${c.pending_count ? `<a class="badge orange" href="applications.html?type=06&status=submitted">${c.pending_count} รอพิจารณา</a>` : '-'}</td>
         <td><span class="status ${c.is_active ? 'active' : 'inactive'}">${c.is_active ? 'เปิดรับสมัคร' : 'ปิด'}</span></td>
@@ -71,29 +80,59 @@
       body.querySelectorAll('[data-menu]').forEach(b => b.addEventListener('click', () => {
         const c = items.find(x => x.id === +b.dataset.menu);
         UI.popMenu(b, [
-          { label: 'แก้ไข', icon: Icons.edit, onClick: () => edit(c) },
+          ...(canEdit ? [{ label: canManage ? 'แก้ไข' : 'แก้ไขประธาน / ครูที่ปรึกษา', icon: Icons.edit, onClick: () => edit(c) }] : []),
           { label: 'รายชื่อสมาชิกชมรม', icon: Icons.users, onClick: () => members(c) },
-          '-', { label: 'ลบชมรม', icon: Icons.trash, danger: true, onClick: () => remove(c) },
+          ...(canManage ? ['-', { label: 'ลบชมรม', icon: Icons.trash, danger: true, onClick: () => remove(c) }] : []),
         ]);
       }));
       body.querySelectorAll('[data-mem]').forEach(b => b.addEventListener('click', () => members(items.find(x => x.id === +b.dataset.mem))));
     } catch (e) { body.innerHTML = `<tr><td colspan="7">${emptyHtml('โหลดข้อมูลไม่สำเร็จ', e.message)}</td></tr>`; depBody.innerHTML = ''; }
   }
 
-  function edit(c = null) {
+  const sigTag = (has) => has ? ' <span class="badge green" title="มีลายมือชื่อแล้ว">ลายเซ็น</span>' : '';
+
+  const sigField = (key, label) => `
+    <div class="field col-6"><span class="label">ลายมือชื่อ${label}</span>
+      <div class="sig-pad sm" data-sigwrap="${key}"><canvas></canvas><span class="sig-ph">เซ็นชื่อที่นี่</span></div>
+      <div class="sig-actions"><button type="button" class="btn btn-sm" data-sigclear="${key}">${Icons.refresh}ล้าง</button>
+        <label class="btn btn-sm file-btn">${Icons.upload}อัปโหลดรูป<input type="file" accept="image/*" data-sigfile="${key}"></label></div></div>`;
+
+  async function edit(c = null) {
     const isNew = !c;
+    if (isNew && !canManage) return;
+    if (!isNew) {   // โหลดลายมือชื่อ (รายการหลักไม่ได้ส่งรูปมา)
+      try { c = (await API.get('/api/clubs/' + c.id)).item; } catch (e) { toast(e.message, 'error'); return; }
+    }
     c = c || { is_active: true };
+    const sig = { president_signature: c.president_signature || '', advisor_signature: c.advisor_signature || '' };
+    const lock = !canManage;   // นายทะเบียนประจำชมรม: แก้ได้เฉพาะประธาน/ครูที่ปรึกษา
     formModal({
-      title: isNew ? 'เพิ่มชมรมวิชาชีพ' : 'แก้ไขชมรมวิชาชีพ', icon: 'flag', submitText: isNew ? 'เพิ่มชมรม' : 'บันทึก',
-      body: `<div class="field col-12"><label for="c_name">ชื่อชมรม <span class="req">*</span></label><input class="input" id="c_name" name="name" value="${esc(c.name || '')}" placeholder="เช่น ชมรมวิชาชีพช่างยนต์"></div>
-        <div class="field col-12"><label for="c_dep">สาขาวิชา</label><select class="select" id="c_dep" name="department_id">${options(deps, { selected: c.department_id, placeholder: '— ไม่ระบุ —' })}</select><span class="hint">ใช้เลือกชมรมให้นักเรียนอัตโนมัติตามสาขาวิชา</span></div>
-        <div class="field col-6"><label for="c_pres">ประธานชมรม</label><input class="input" id="c_pres" name="president_name" value="${esc(c.president_name || '')}"></div>
-        <div class="field col-6"><label for="c_adv">ครูที่ปรึกษาชมรม</label><input class="input" id="c_adv" name="advisor_name" value="${esc(c.advisor_name || '')}"></div>
-        <div class="field col-12"><label class="check option-box"><span class="switch"><input type="checkbox" name="is_active" ${c.is_active ? 'checked' : ''}><span></span></span>
-          <span><b>เปิดรับสมัคร</b><small>ปิดเพื่อซ่อนชมรมนี้จากหน้าบ้าน</small></span></label></div>`,
+      title: isNew ? 'เพิ่มชมรมวิชาชีพ' : 'แก้ไขชมรมวิชาชีพ', icon: 'flag', size: 'lg', submitText: isNew ? 'เพิ่มชมรม' : 'บันทึก',
+      subtitle: lock ? 'แก้ได้เฉพาะชื่อและลายมือชื่อประธานชมรม / ครูที่ปรึกษา' : '',
+      body: `<div class="field col-8"><label for="c_name">ชื่อชมรม <span class="req">*</span></label><input class="input" id="c_name" name="name" value="${esc(c.name || '')}" placeholder="เช่น ชมรมวิชาชีพช่างยนต์" ${lock ? 'readonly' : ''}></div>
+        <div class="field col-4"><label for="c_dep">สาขาวิชา</label><select class="select" id="c_dep" name="department_id" ${lock ? 'disabled' : ''}>${options(deps, { selected: c.department_id, placeholder: '— ไม่ระบุ —' })}</select></div>
+        <div class="col-12 form-section">ผู้ลงนามในใบสมัคร อวท.๐๖</div>
+        <div class="field col-6"><label for="c_pres">ชื่อประธานชมรม</label><input class="input" id="c_pres" name="president_name" value="${esc(c.president_name || '')}" placeholder="คำนำหน้า ชื่อ นามสกุล"></div>
+        <div class="field col-6"><label for="c_adv">ชื่อครูที่ปรึกษาชมรม</label><input class="input" id="c_adv" name="advisor_name" value="${esc(c.advisor_name || '')}" placeholder="คำนำหน้า ชื่อ นามสกุล"></div>
+        ${sigField('president_signature', 'ประธานชมรม')}
+        ${sigField('advisor_signature', 'ครูที่ปรึกษาชมรม')}
+        <p class="col-12 hint" style="margin:0">ลายมือชื่อจะแสดงในใบสมัคร อวท.๐๖ เมื่อชื่อในใบสมัครตรงกับชื่อที่บันทึกไว้นี้ (หากเปลี่ยนตัวประธาน/ครู ให้เปลี่ยนทั้งชื่อและลายมือชื่อ)</p>
+        ${lock ? '' : `<div class="field col-12"><label class="check option-box"><span class="switch"><input type="checkbox" name="is_active" ${c.is_active ? 'checked' : ''}><span></span></span>
+          <span><b>เปิดรับสมัคร</b><small>ปิดเพื่อซ่อนชมรมนี้จากหน้าบ้าน</small></span></label></div>`}`,
+      onReady: (f) => {
+        Object.keys(sig).forEach(k => {
+          const wrap = f.querySelector(`[data-sigwrap="${k}"]`);
+          wrap.classList.toggle('has', !!sig[k]);
+          const pad = AVT.sigPad(wrap.querySelector('canvas'), sig[k], (v) => { sig[k] = v || ''; wrap.classList.toggle('has', !!v); });
+          f.querySelector(`[data-sigclear="${k}"]`).addEventListener('click', () => pad.clear());
+          f.querySelector(`[data-sigfile="${k}"]`).addEventListener('change', (e) => { AVT.readImg(e.target.files[0], 600, (src) => pad.set(src)); e.target.value = ''; });
+        });
+      },
       onSubmit: async (f, m) => {
         if (!f.name.value.trim()) return m.invalid({ name: 'กรุณากรอกชื่อชมรม' });
-        const p = { name: f.name.value.trim(), department_id: f.department_id.value || null, president_name: f.president_name.value, advisor_name: f.advisor_name.value, is_active: f.is_active.checked };
+        const p = { name: f.name.value.trim(), department_id: f.department_id.value || null,
+          president_name: f.president_name.value, advisor_name: f.advisor_name.value, ...sig };
+        if (!lock) p.is_active = f.is_active.checked;
         const r = isNew ? await API.post('/api/clubs', p) : await API.put('/api/clubs/' + c.id, p);
         toast(r.message); load();
       },
@@ -120,5 +159,9 @@
     });
   }
 
-  load();
+  load().then(() => {   // ?edit=<id> — มาจากหน้าอนุมัติเพื่อเพิ่มลายมือชื่อประธาน/ครูที่ปรึกษา
+    const eid = +new URLSearchParams(location.search).get('edit');
+    const c = eid && items.find(x => x.id === eid);
+    if (c && canEdit) edit(c);
+  });
 })();

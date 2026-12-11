@@ -4,14 +4,14 @@ from sqlalchemy import func, or_
 
 from models import db, Member, MemberPosition, Position, AcademicYear, Department, STATUSES
 from routes.members import in_year_clause
-from utils.auth import login_required
+from utils.auth import permission_required
 from utils.validators import parse_int
 
 bp = Blueprint("dashboard", __name__, url_prefix="/api/dashboard")
 
 
 @bp.get("")
-@login_required
+@permission_required("members.view")
 def dashboard():
     year_id = parse_int(request.args.get("year_id"))
     year = db.session.get(AcademicYear, year_id) if year_id else AcademicYear.current()

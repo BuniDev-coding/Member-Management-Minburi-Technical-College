@@ -20,3 +20,6 @@ backend/uploads/*
 *.zip
 Dockerfile
 docker-compose.yml
+backend/tests
+.pytest_cache
+**/.pytest_cache

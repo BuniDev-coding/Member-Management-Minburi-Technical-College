@@ -12,10 +12,9 @@
 import json
 from datetime import date, datetime
 
-import bcrypt
-
 from . import db, BaseModel
 from .lookup import _d
+from .user import LoginGuardMixin
 
 FORM_TYPES = {"10": "อวท.๑๐", "06": "อวท.๐๖"}
 FORM_NAMES = {"10": "สมาชิกองค์การนักวิชาชีพในอนาคตแห่งประเทศไทย",
@@ -93,19 +92,27 @@ class Club(BaseModel):
     department_id = db.Column(db.Integer, db.ForeignKey("departments.id", ondelete="SET NULL"))
     advisor_name = db.Column(db.String(150))
     president_name = db.Column(db.String(150))
+    advisor_signature = db.Column(db.Text)     # data URL (PNG) ลายมือชื่อครูที่ปรึกษาชมรม
+    president_signature = db.Column(db.Text)   # data URL (PNG) ลายมือชื่อประธานชมรม
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.now)
 
     department = db.relationship("Department")
 
-    def to_dict(self):
-        return {"id": self.id, "name": self.name, "department_id": self.department_id,
-                "department": self.department.name if self.department else None,
-                "advisor_name": self.advisor_name, "president_name": self.president_name,
-                "is_active": self.is_active}
+    def to_dict(self, signatures=False):
+        """signatures=True เฉพาะหน้าแก้ไขชมรมของเจ้าหน้าที่ (ไม่ส่งรูปลายมือชื่อไปหน้าบ้าน)"""
+        d = {"id": self.id, "name": self.name, "department_id": self.department_id,
+             "department": self.department.name if self.department else None,
+             "advisor_name": self.advisor_name, "president_name": self.president_name,
+             "has_advisor_signature": bool(self.advisor_signature),
+             "has_president_signature": bool(self.president_signature),
+             "is_active": self.is_active}
+        if signatures:
+            d.update({"advisor_signature": self.advisor_signature, "president_signature": self.president_signature})
+        return d
 
 
-class Student(BaseModel):
+class Student(LoginGuardMixin, BaseModel):
     """บัญชีนักเรียน นักศึกษา — ข้อมูลโปรไฟล์ใช้เติมลงใบสมัครอัตโนมัติ"""
     __tablename__ = "students"
 
@@ -116,6 +123,11 @@ class Student(BaseModel):
     avatar = db.Column(db.Text)                 # data URL (JPEG ย่อขนาดแล้ว)
     signature = db.Column(db.Text)              # ลายเซ็นประจำตัว data URL (PNG)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
+    must_change_password = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
+    token_version = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    failed_logins = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    locked_until = db.Column(db.DateTime)
+    password_changed_at = db.Column(db.DateTime)
     pdpa_consent_at = db.Column(db.DateTime)
     last_login = db.Column(db.DateTime)
     # โปรไฟล์
@@ -123,6 +135,8 @@ class Student(BaseModel):
     first_name = db.Column(db.String(100), nullable=False)
     last_name = db.Column(db.String(100), nullable=False)
     student_code = db.Column(db.String(13), unique=True)
+    # เลขประจำตัวประชาชน: เก็บเฉพาะ HMAC-SHA256 (utils.security.hash_national_id) ใช้ยืนยันตัวตนตอนลืมรหัสผ่านและกันสมัครซ้ำ
+    national_id_hash = db.Column(db.String(64), unique=True)
     phone = db.Column(db.String(10))
     department_id = db.Column(db.Integer, db.ForeignKey("departments.id", ondelete="SET NULL"))
     field_name = db.Column(db.String(100))
@@ -147,15 +161,6 @@ class Student(BaseModel):
                 "level", "college_name", "birth_date", "house_no", "sub_district", "district", "province",
                 "postcode", "father_name", "mother_name")
 
-    def set_password(self, raw):
-        self.password_hash = bcrypt.hashpw(raw.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-
-    def check_password(self, raw):
-        try:
-            return bcrypt.checkpw(raw.encode("utf-8"), self.password_hash.encode("utf-8"))
-        except ValueError:
-            return False
-
     @property
     def full_name(self):
         return f"{self.prefix or ''}{self.first_name} {self.last_name}".strip()
@@ -168,6 +173,13 @@ class Student(BaseModel):
         n = sum(1 for f in self.REQUIRED if getattr(self, f)) + (1 if self.signature else 0)
         return round(n / (len(self.REQUIRED) + 1) * 100)
 
+    def identity_locked(self):
+        """มีใบสมัครที่ยื่นแล้ว/อนุมัติแล้ว → ห้ามนักเรียนแก้รหัสนักศึกษาเอง (ผูกกับทะเบียนสมาชิกแล้ว)"""
+        if not self.id:
+            return False
+        return db.session.query(Application.id).filter(Application.student_id == self.id,
+                                                       Application.status.in_(("submitted", "approved"))).first() is not None
+
     def snapshot(self):
         """ข้อมูลสำหรับเติมลงใบสมัคร"""
         d = {k: getattr(self, k, None) for k in PROFILE_FIELDS}
@@ -179,6 +191,9 @@ class Student(BaseModel):
             "id": self.id, "username": self.username, "email": self.email, "is_active": self.is_active,
             "full_name": self.full_name, "department_id": self.department_id, "major_name": self.major_name,
             "profile_pct": self.profile_pct(), "has_signature": bool(self.signature),
+            "must_change_password": bool(self.must_change_password), "locked": self.is_locked(),
+            "has_national_id": bool(self.national_id_hash),
+            "identity_locked": self.identity_locked(),
             "last_login": _dt(self.last_login), "created_at": _dt(self.created_at),
         }
         for k in PROFILE_FIELDS:
@@ -319,8 +334,22 @@ class Application(BaseModel):
     def to_dict(self, settings=None, staff=False):
         d = self.to_summary()
         off = self.off
-        if off.get("signed") and settings is not None:
-            off["regSig"] = settings.registrar_signature
+        if off.get("signed"):
+            # ลายมือชื่อของผู้อนุมัติ (regBy) — ใบสมัครเดิมที่ไม่มี regBy ใช้ลายมือชื่อจากหน้าตั้งค่า
+            if off.get("regBy"):
+                from .user import User
+                u = db.session.get(User, off["regBy"])
+                off["regSig"] = u.signature if u else None
+            elif settings is not None:
+                off["regSig"] = settings.registrar_signature
+        # อวท.06: ลายมือชื่อประธาน/ครูที่ปรึกษาจากข้อมูลชมรม — ใส่เฉพาะเมื่อชื่อในใบสมัครตรงกับชื่อในชมรม
+        c = self.club if self.form_type == "06" else None
+        if c:
+            same = lambda a, b: bool(a) and bool(b) and " ".join(str(a).split()) == " ".join(str(b).split())
+            if c.president_signature and same(off.get("president"), c.president_name):
+                off["presSig"] = c.president_signature
+            if c.advisor_signature and same(off.get("advisor"), c.advisor_name):
+                off["advSig"] = c.advisor_signature
         off["leaveReason"] = self.leave_reason
         off["leaveDate"] = _d(self.leave_date)
         d.update({

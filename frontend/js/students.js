@@ -39,7 +39,7 @@
         UI.popMenu(b, [
           { label: 'ดูรายละเอียด', icon: Icons.eye, onClick: () => view(s) },
           { label: 'แก้ไขข้อมูล', icon: Icons.edit, onClick: () => edit(s) },
-          { label: 'รีเซ็ตรหัสผ่าน', icon: Icons.key, onClick: () => reset(s) },
+          { label: 'ออกรหัสผ่านชั่วคราว', icon: Icons.key, onClick: () => reset(s) },
           { label: s.is_active ? 'ระงับบัญชี' : 'เปิดใช้งานบัญชี', icon: Icons.lock, onClick: () => toggle(s) },
           '-', { label: 'ลบบัญชี', icon: Icons.trash, danger: true, onClick: () => remove(s) },
         ]);
@@ -66,6 +66,7 @@
           <div><span>สาขาวิชา</span><span>${esc(d.major_name || '-')} ${d.field_name ? '· ' + esc(d.field_name) : ''}</span></div>
           <div><span>ระดับชั้น</span><span>${esc(d.level || '-')}</span></div>
           <div><span>วันเกิด</span><span>${d.birth_date ? Fmt.date(d.birth_date, true) : '-'}</span></div>
+          <div><span>เลขประจำตัวประชาชน</span><span>${d.has_national_id ? 'บันทึกแล้ว (เข้ารหัส)' : '<span class="text-muted">ยังไม่บันทึก — ลืมรหัสผ่านต้องให้นายทะเบียนออกรหัสชั่วคราว</span>'}</span></div>
           <div><span>โทรศัพท์</span><span>${Fmt.phone(d.phone)}</span></div>
           <div><span>อีเมล</span><span>${esc(d.email || '-')}</span></div>
           <div><span>ที่อยู่</span><span>${esc(addr || '-')}</span></div>
@@ -91,10 +92,18 @@
         <div class="field col-6"><label for="s_ph">โทรศัพท์</label><input class="input" id="s_ph" name="phone" value="${esc(s.phone || '')}"></div>
         <div class="field col-6"><label for="s_dep">สาขาวิชา</label><select class="select" id="s_dep" name="department_id">${options(deps, { selected: s.department_id, placeholder: '— ไม่ระบุ —' })}</select></div>
         <div class="field col-6"><label for="s_lv">ระดับชั้น</label><select class="select" id="s_lv" name="level">${options(levels, { selected: s.level, placeholder: '— ไม่ระบุ —' })}</select></div>
-        <div class="field col-12"><label for="s_em">อีเมล</label><input class="input" id="s_em" name="email" type="email" value="${esc(s.email || '')}"></div>`,
+        <div class="field col-12"><label for="s_em">อีเมล</label><input class="input" id="s_em" name="email" type="email" value="${esc(s.email || '')}"></div>
+        <div class="field col-12"><span class="label">วันเดือนปีเกิด</span><div class="bd-row" data-bd></div><input type="hidden" name="birth_date"></div>
+        <div class="field col-12"><label for="s_nid">เลขประจำตัวประชาชน ${s.has_national_id ? '<small class="text-muted">(บันทึกแล้ว · กรอกเฉพาะเมื่อต้องการแก้ไข)</small>' : '<small class="text-muted">(ยังไม่บันทึก)</small>'}</label>
+          <input class="input" id="s_nid" name="national_id" inputmode="numeric" maxlength="17" autocomplete="off" placeholder="x-xxxx-xxxxx-xx-x">
+          <span class="hint">ตรวจกับบัตรประชาชน/บัตรนักเรียนของนักเรียนก่อนบันทึก · นักเรียนใช้เลขนี้ยืนยันตัวตนเมื่อลืมรหัสผ่าน</span></div>`,
+      onReady: (f) => { UI.bindThaiId(f.national_id); UI.bindBirthSelects(f.querySelector('[data-bd]'), f.birth_date, s.birth_date); },
       onSubmit: async (f, m) => {
         if (!f.first_name.value.trim() || !f.last_name.value.trim()) return m.invalid({ first_name: 'กรุณากรอกชื่อ–นามสกุล' });
-        const r = await API.put('/api/students/' + s.id, Object.fromEntries(new FormData(f)));
+        const body = Object.fromEntries(new FormData(f));
+        body.national_id = body.national_id.replace(/\D/g, '');
+        if (body.national_id) { const e = UI.nationalIdProblem(body.national_id); if (e) return m.invalid({ national_id: e }); }
+        const r = await API.put('/api/students/' + s.id, body);
         toast(r.message); load();
       },
     });
@@ -102,11 +111,13 @@
 
   function reset(s) {
     formModal({
-      title: 'รีเซ็ตรหัสผ่าน', subtitle: `${s.full_name} (@${s.username})`, icon: 'key', size: 'sm', submitText: 'รีเซ็ตรหัสผ่าน', note: false,
-      body: `<div class="field col-12"><label for="rp">รหัสผ่านใหม่</label><input class="input" id="rp" name="password" placeholder="เว้นว่างเพื่อสุ่มรหัสผ่านให้"></div>`,
-      onSubmit: async (f) => {
+      title: 'ออกรหัสผ่านชั่วคราว', subtitle: `${s.full_name} (@${s.username})`, icon: 'key', size: 'sm', submitText: 'ออกรหัสผ่าน', note: false,
+      body: `<div class="field col-12"><label for="rp">รหัสผ่านชั่วคราว</label><input class="input" id="rp" name="password" autocomplete="off" placeholder="เว้นว่างเพื่อสุ่มรหัสผ่านให้"></div>
+        <p class="hint col-12" style="margin:0">นักเรียนต้องตั้งรหัสผ่านใหม่ของตนเองทันทีที่เข้าสู่ระบบ และอุปกรณ์ที่เข้าระบบอยู่จะถูกออกจากระบบ · ควรตรวจสอบตัวตนนักเรียน (บัตรนักเรียน) ก่อนออกรหัส</p>`,
+      onSubmit: async (f, m) => {
+        if (f.password.value) { const p = UI.passwordProblem(f.password.value, s.username); if (p) return m.invalid({ password: p }); }
         const r = await API.post(`/api/students/${s.id}/reset-password`, f.password.value ? { password: f.password.value } : {});
-        modal({ title: 'รีเซ็ตรหัสผ่านแล้ว', icon: 'key', size: 'sm', body: `<p>แจ้งรหัสผ่านใหม่ให้นักเรียน <b>@${esc(s.username)}</b></p><div class="input mono" style="font-size:20px;text-align:center;user-select:all">${esc(r.password)}</div>` });
+        modal({ title: 'ออกรหัสผ่านชั่วคราวแล้ว', icon: 'key', size: 'sm', body: `<p>แจ้งรหัสผ่านนี้ให้นักเรียน <b>@${esc(s.username)}</b></p><div class="input temp-pw">${esc(r.password)}</div><p class="hint" style="margin-top:10px">นักเรียนเข้าสู่ระบบด้วยชื่อผู้ใช้งานหรือรหัสนักศึกษา แล้วตั้งรหัสผ่านใหม่</p>` });
       },
     });
   }

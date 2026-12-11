@@ -319,3 +319,76 @@
   .stepper li, .stepper li.current, .stepper li.done, .stepper li:last-child { flex: 1 1 45%; }
   .stepper li::after, .stepper li:not(:last-child)::after { display: none; }
 }
+
+/* =====================================================================
+   แยก อวท.๑๐ / อวท.๐๖ ให้เห็นชัด: ป้ายสีทึบ (๑๐ = แดงเลือดหมู · ๐๖ = ทอง)
+   ===================================================================== */
+.type-badge { padding: 3px 11px; font-size: 12.5px; letter-spacing: .2px; border-radius: 999px; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.type-badge.t10 { background: var(--primary); color: #fff; border: 1px solid var(--primary-dark); }
+.type-badge.t06 { background: var(--gold); color: #3A2600; border: 1px solid #B8860B; }
+
+/* การ์ดสมัครหน้าหลักนักเรียน: แถบสีบนหนาขึ้น + พื้นอมสีของแบบฟอร์ม + ป้ายใหญ่ขึ้น */
+.apply-card { border-top-width: 5px; }
+.apply-card.t10 { background: linear-gradient(160deg, #FFF3F3 0%, #FFFFFF 60%); }
+.apply-card.t06 { background: linear-gradient(160deg, #FFF6DD 0%, #FFFFFF 60%); }
+.apply-card h3 .type-badge { font-size: 14px; padding: 4px 13px; }
+/* เลขแบบฟอร์มตัวใหญ่เป็นพื้นหลังการ์ด (กลางขวา จางๆ อยู่หลังตัวหนังสือ) */
+.apply-card { position: relative; overflow: hidden; }
+.apply-card > * { position: relative; z-index: 1; }
+.apply-card::after {
+  position: absolute; right: 20px; top: 50%; transform: translateY(-55%); z-index: 0; pointer-events: none;
+  font-size: 128px; font-weight: 800; line-height: 1; letter-spacing: -3px;
+}
+.apply-card.t10::after { content: '๑๐'; color: var(--primary); opacity: .07; }
+.apply-card.t06::after { content: '๐๖'; color: #B8860B; opacity: .13; }
+@media (max-width: 768px) { .apply-card::after { font-size: 104px; right: 12px; } }
+
+/* หน้าการรับสมัคร (#/apply): แยก ๑๐ / ๐๖ ให้ชัดแบบเดียวกับหน้าหลัก */
+.ap-card { border-top-width: 5px; }
+.ap-card .ap-head { position: relative; overflow: hidden; }
+.ap-card.t10 .ap-head { background: linear-gradient(160deg, #FFF3F3 0%, #FFFFFF 70%); }
+.ap-card.t06 .ap-head { background: linear-gradient(160deg, #FFF6DD 0%, #FFFFFF 70%); }
+.ap-card .ap-head > * { position: relative; z-index: 1; }
+.ap-card .ap-head::after {
+  position: absolute; right: 20px; top: 50%; transform: translateY(-50%); z-index: 0; pointer-events: none;
+  font-size: 128px; font-weight: 800; line-height: 1; letter-spacing: -3px;
+}
+.ap-card.t10 .ap-head::after { content: '๑๐'; color: var(--primary); opacity: .07; }
+.ap-card.t06 .ap-head::after { content: '๐๖'; color: #B8860B; opacity: .13; }
+.ap-card .ap-code { padding: 4px 13px !important; border-radius: 999px !important; font-size: 14px; box-shadow: 0 1px 2px rgba(0, 0, 0, .12) !important; }
+.ap-card.t10 .ap-code { background: var(--primary) !important; color: #fff; border: 1px solid var(--primary-dark); }
+.ap-card.t06 .ap-code { background: var(--gold) !important; color: #3A2600; border: 1px solid #B8860B; }
+@media (max-width: 768px) { .ap-card .ap-head::after { font-size: 104px; right: 12px; } }
+/* เลขพื้นหลังใหญ่ขึ้น และยกขึ้นเล็กน้อยไม่ให้ปุ่มบัง */
+.apply-card::after { font-size: 160px; right: 18px; transform: translateY(-62%); }
+.ap-card .ap-head::after { font-size: 150px; right: 18px; }
+@media (max-width: 768px) {
+  .apply-card::after { font-size: 124px; right: 10px; }
+  .ap-card .ap-head::after { font-size: 120px; right: 10px; }
+}
+
+/* การ์ดสมัครหน้าหลัก: ใหญ่ขึ้นเล็กน้อย */
+.apply-card { padding: 26px 28px 24px; gap: 14px; min-height: 210px; }
+.apply-card h3 { font-size: 20px; gap: 10px; }
+.apply-card p { font-size: 15px; line-height: 1.7; }
+.apply-card .foot { padding-top: 10px; }
+.apply-card::after { font-size: 150px; }
+@media (max-width: 768px) { .apply-card { padding: 22px 20px 20px; min-height: 0; } .apply-card::after { font-size: 110px; } }
+
+/* หน้าการรับสมัคร: ไม่มีเส้นแบ่งหัวการ์ด · พื้นอมสีไล่ลงทั้งการ์ด · เลขพื้นหลังไม่ถูกตัดที่หัวการ์ด */
+.ap-card .ap-head, .ap-card.t10 .ap-head, .ap-card.t06 .ap-head { border-bottom: 0; background: none; overflow: visible; position: static; padding-bottom: 6px; }
+.ap-card .ap-head::after { content: none !important; }
+.ap-card { position: relative; }
+.ap-card.t10 { background: linear-gradient(180deg, #FFF3F3 0px, #FFFFFF 220px); }
+.ap-card.t06 { background: linear-gradient(180deg, #FFF6DD 0px, #FFFFFF 220px); }
+.ap-card > * { position: relative; z-index: 1; }
+.ap-card::after {
+  position: absolute; right: 22px; top: 22px; z-index: 0; pointer-events: none;
+  font-size: 140px; font-weight: 800; line-height: 1; letter-spacing: -3px;
+}
+.ap-card.t10::after { content: '๑๐'; color: var(--primary); opacity: .07; }
+.ap-card.t06::after { content: '๐๖'; color: #B8860B; opacity: .13; }
+@media (max-width: 768px) { .ap-card::after { font-size: 108px; right: 12px; top: 30px; } }
+.ap-sec-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ap-sec-row a { font-size: 13px; font-weight: 600; color: var(--primary); text-decoration: none; }
+.ap-sec-row a:hover { text-decoration: underline; }

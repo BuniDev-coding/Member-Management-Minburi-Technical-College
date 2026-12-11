@@ -62,26 +62,31 @@
           </div>
           <div class="login-error" id="stMsg" hidden></div>
           <form id="stLogin" novalidate>
-            <div class="field"><label for="s_user">ชื่อผู้ใช้งาน (Username)</label>
-              <div class="input-icon" data-ic="user"><input class="input" id="s_user" name="username" autocomplete="username" placeholder="กรอกชื่อผู้ใช้งาน"></div></div>
+            <div class="field"><label for="s_user">ชื่อผู้ใช้งาน หรือ รหัสนักศึกษา</label>
+              <div class="input-icon" data-ic="user"><input class="input" id="s_user" name="username" autocomplete="username" placeholder="ชื่อผู้ใช้งาน / รหัสนักเรียน นักศึกษา"></div></div>
             <div class="field"><label for="s_pass">รหัสผ่าน (Password)</label>
-              <div class="input-icon" data-ic="key"><input class="input" id="s_pass" name="password" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่าน">
-                <button type="button" class="icon-btn sm toggle-pass" data-toggle="s_pass" aria-label="แสดงรหัสผ่าน"></button></div></div>
+              <div class="input-icon" data-ic="key"><input class="input" id="s_pass" name="password" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่าน"></div></div>
             <button class="btn btn-primary btn-block" type="submit">เข้าสู่ระบบ</button>
-            <p class="hint" style="text-align:center;margin:0">ยังไม่มีบัญชี? <a href="#" data-go="register" style="color:var(--primary);font-weight:600">สมัครใช้งานระบบ</a> · ลืมรหัสผ่านติดต่อนายทะเบียน</p>
+            <p class="hint" style="text-align:center;margin:0">ยังไม่มีบัญชี? <a href="#" data-go="register" style="color:var(--primary);font-weight:600">สมัครใช้งานระบบ</a> · <a href="#" data-forgot="student" style="color:var(--primary);font-weight:600">ลืมรหัสผ่าน?</a></p>
           </form>
           <form id="stRegister" class="form-grid" novalidate autocomplete="off" hidden>
-            <div class="field col-4"><label for="r_prefix">คำนำหน้า <span class="req">*</span></label><select class="select" id="r_prefix" name="prefix"><option value="นาย">นาย</option><option value="นางสาว">นางสาว</option></select></div>
-            <div class="field col-8"><label for="r_first">ชื่อ <span class="req">*</span></label><input class="input" id="r_first" name="first_name"></div>
-            <div class="field col-6"><label for="r_last">นามสกุล <span class="req">*</span></label><input class="input" id="r_last" name="last_name"></div>
-            <div class="field col-6"><label for="r_code">รหัสนักเรียน นักศึกษา <span class="req">*</span></label><input class="input" id="r_code" name="student_code" inputmode="numeric" maxlength="13" placeholder="ตัวเลข 5–13 หลัก"></div>
-            <div class="field col-6"><label for="r_user">ชื่อผู้ใช้งาน <span class="req">*</span></label><input class="input" id="r_user" name="username" autocomplete="username" placeholder="a-z, 0-9 อย่างน้อย 4 ตัว"></div>
-            <div class="field col-6"><label for="r_phone">เบอร์โทรศัพท์ <span class="req">*</span></label><input class="input" id="r_phone" name="phone" inputmode="tel" maxlength="12" placeholder="0812345678"></div>
-            <div class="field col-12"><label for="r_email">อีเมล</label><input class="input" id="r_email" name="email" type="email" placeholder="name@example.com"></div>
-            <div class="field col-6"><label for="r_pw">รหัสผ่าน <span class="req">*</span></label><input class="input" id="r_pw" name="password" type="password" autocomplete="new-password" placeholder="อย่างน้อย 6 ตัว"></div>
-            <div class="field col-6"><label for="r_pw2">ยืนยันรหัสผ่าน <span class="req">*</span></label><input class="input" id="r_pw2" name="password2" type="password" autocomplete="new-password"></div>
+            <p class="hint col-12" style="margin:0">ช่องที่มีเครื่องหมาย <span class="req">*</span> จำเป็นต้องกรอก · ข้อมูลชื่อ-นามสกุลจะใช้ในใบสมัครและทะเบียนสมาชิก กรุณากรอกให้ตรงกับบัตรนักเรียน</p>
+            <div class="col-12 form-section mt-0">บัญชีสำหรับเข้าสู่ระบบ</div>
+            <div class="field col-12"><label for="r_user">ชื่อผู้ใช้งาน <span class="req">*</span></label><input class="input" id="r_user" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="20" required placeholder="a-z, 0-9, _ . ความยาว 4–20 ตัว"></div>
+            <div class="field col-6"><label for="r_pw">รหัสผ่าน <span class="req">*</span></label><input class="input" id="r_pw" name="password" type="password" autocomplete="new-password" required placeholder="อย่างน้อย 8 ตัว มีตัวอักษรและตัวเลข"></div>
+            <div class="field col-6"><label for="r_pw2">ยืนยันรหัสผ่าน <span class="req">*</span></label><input class="input" id="r_pw2" name="password2" type="password" autocomplete="new-password" required></div>
+            <div class="col-12 pw-rules" data-pwrules="r_pw"></div>
+            <div class="col-12 form-section">ข้อมูลส่วนบุคคล</div>
+            <div class="field col-4"><label for="r_prefix">คำนำหน้า <span class="req">*</span></label><select class="select" id="r_prefix" name="prefix" required><option value="">เลือก</option><option value="นาย">นาย</option><option value="นางสาว">นางสาว</option></select></div>
+            <div class="field col-8"><label for="r_first">ชื่อ <span class="req">*</span></label><input class="input" id="r_first" name="first_name" maxlength="100" required autocomplete="off" placeholder="ไม่ต้องใส่คำนำหน้า"></div>
+            <div class="field col-6"><label for="r_last">นามสกุล <span class="req">*</span></label><input class="input" id="r_last" name="last_name" maxlength="100" required autocomplete="off"></div>
+            <div class="field col-12"><label for="r_nid">เลขประจำตัวประชาชน <span class="req">*</span></label><input class="input" id="r_nid" name="national_id" inputmode="numeric" maxlength="17" required autocomplete="off" placeholder="x-xxxx-xxxxx-xx-x"><span class="hint">ใช้ยืนยันตัวตนเมื่อลืมรหัสผ่าน และป้องกันการสมัครซ้ำ · ระบบเก็บแบบเข้ารหัส ไม่แสดงเลขจริงให้ผู้ใดเห็น</span></div>
+            <div class="field col-12"><span class="label">วันเดือนปีเกิด <span class="req">*</span></span><div class="bd-row" data-bd="r_bd"></div><input type="hidden" name="birth_date" id="r_bd"></div>
+            <div class="field col-6"><label for="r_code">รหัสนักเรียน นักศึกษา <span class="req">*</span></label><input class="input" id="r_code" name="student_code" inputmode="numeric" maxlength="13" required autocomplete="off" placeholder="ตัวเลข 5–13 หลัก"></div>
+            <div class="field col-6"><label for="r_phone">เบอร์โทรศัพท์มือถือ <span class="req">*</span></label><input class="input" id="r_phone" name="phone" inputmode="tel" maxlength="12" required autocomplete="off" placeholder="08x-xxx-xxxx"><span class="hint">10 หลัก ขึ้นต้นด้วย 06 08 หรือ 09</span></div>
+            <div class="field col-6"><label for="r_email">อีเมล <small class="text-muted">(ใช้กู้รหัสผ่าน)</small></label><input class="input" id="r_email" name="email" type="email" autocomplete="off" placeholder="name@example.com"></div>
             <div class="field col-12"><label class="check" style="align-items:flex-start"><input type="checkbox" name="pdpa" style="margin-top:4px">
-              <span class="text-sm">ยินยอมให้องค์การฯ เก็บและใช้ข้อมูลส่วนบุคคลเพื่อการรับสมัครสมาชิก ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล (PDPA)</span></label></div>
+              <span class="text-sm">ยินยอมให้องค์การฯ เก็บและใช้ข้อมูลส่วนบุคคลเพื่อการรับสมัครสมาชิก ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล (PDPA) <span class="req">*</span></span></label></div>
             <div class="col-12"><button class="btn btn-primary btn-block" type="submit">สมัครใช้งานระบบ</button></div>
           </form>
         </div>
@@ -103,11 +108,53 @@
               <label for="password">รหัสผ่าน</label>
               <div class="input-icon" id="iPass">
                 <input class="input" id="password" name="password" type="password" autocomplete="current-password" placeholder="รหัสผ่าน" required>
-                <button type="button" class="icon-btn sm toggle-pass" id="togglePass" aria-label="แสดงรหัสผ่าน"></button>
               </div>
             </div>
             <button class="btn btn-primary btn-block" type="submit" id="btnLogin">เข้าสู่ระบบ</button>
+            <p class="hint" style="text-align:center;margin:0"><a href="#" data-forgot="staff" style="color:var(--primary);font-weight:600">ลืมรหัสผ่าน?</a></p>
             <div class="staff-note" id="staffNote"></div>
+          </form>
+        </div>
+        <!-- ลืมรหัสผ่าน -->
+        <div id="paneForgot" hidden>
+          <button type="button" class="back-role" data-back-login></button>
+          <h2>ลืมรหัสผ่าน</h2>
+          <p class="sub" id="fgSub">กรอกข้อมูลบัญชีเพื่อขอตั้งรหัสผ่านใหม่</p>
+          <div class="login-error" id="fgMsg" hidden></div>
+          <form id="fgForm" novalidate>
+            <div class="field"><label for="fg_id" id="fgLabel">ชื่อผู้ใช้งาน อีเมล หรือรหัสนักศึกษา</label>
+              <div class="input-icon" data-ic="user"><input class="input" id="fg_id" name="identifier" autocomplete="username" autocapitalize="none" required></div></div>
+            <button class="btn btn-primary btn-block" type="submit">ส่งลิงก์ตั้งรหัสผ่านใหม่ทางอีเมล</button>
+            <p class="hint" style="text-align:center;margin:0" id="fgToId" hidden><a href="#" style="color:var(--primary);font-weight:600">ยืนยันตัวตนด้วยเลขบัตรประชาชนแทน</a></p>
+          </form>
+          <!-- นักเรียน: ยืนยันตัวตนด้วยรหัสนักศึกษา + เลขบัตรประชาชน แล้วตั้งรหัสผ่านใหม่ได้ทันที (ไม่ต้องใช้อีเมล) -->
+          <form id="fgIdForm" class="form-grid" novalidate autocomplete="off" hidden>
+            <p class="hint col-12" style="margin:0">กรอกรหัสนักศึกษาและเลขประจำตัวประชาชนให้ตรงกับที่ลงทะเบียนไว้ แล้วตั้งรหัสผ่านใหม่</p>
+            <div class="field col-12"><label for="fi_code">รหัสนักเรียน นักศึกษา <span class="req">*</span></label><input class="input" id="fi_code" name="student_code" inputmode="numeric" maxlength="13" autocomplete="off"></div>
+            <div class="field col-12"><label for="fi_nid">เลขประจำตัวประชาชน <span class="req">*</span></label><input class="input" id="fi_nid" name="national_id" inputmode="numeric" maxlength="17" autocomplete="off" placeholder="x-xxxx-xxxxx-xx-x"></div>
+            <div class="field col-6"><label for="fi_pw">รหัสผ่านใหม่ <span class="req">*</span></label><input class="input" id="fi_pw" name="password" type="password" autocomplete="new-password"></div>
+            <div class="field col-6"><label for="fi_pw2">ยืนยันรหัสผ่านใหม่ <span class="req">*</span></label><input class="input" id="fi_pw2" name="password2" type="password" autocomplete="new-password"></div>
+            <div class="col-12 pw-rules" data-pwrules="fi_pw"></div>
+            <div class="col-12"><button class="btn btn-primary btn-block" type="submit">ยืนยันตัวตนและตั้งรหัสผ่านใหม่</button></div>
+            <p class="hint col-12" style="text-align:center;margin:0">ยังไม่เคยบันทึกเลขบัตรประชาชน หรือข้อมูลไม่ตรง? ติดต่อนายทะเบียนองค์การเพื่อขอรหัสผ่านชั่วคราว<span id="fgToMail" hidden> · <a href="#" style="color:var(--primary);font-weight:600">รับลิงก์ทางอีเมลแทน</a></span></p>
+          </form>
+        </div>
+
+        <!-- ตั้งรหัสผ่านใหม่ (จากลิงก์อีเมล) / บังคับเปลี่ยนรหัสผ่าน -->
+        <div id="panePassword" hidden>
+          <h2 id="pwTitle">ตั้งรหัสผ่านใหม่</h2>
+          <p class="sub" id="pwSub"></p>
+          <div class="login-error" id="pwMsg" hidden></div>
+          <form id="pwForm" novalidate>
+            <div class="field" id="pwOldWrap"><label for="pw_old">รหัสผ่านปัจจุบัน (รหัสชั่วคราวที่ได้รับ) <span class="req">*</span></label>
+              <div class="input-icon" data-ic="key"><input class="input" id="pw_old" name="old" type="password" autocomplete="current-password"></div></div>
+            <div class="field"><label for="pw_new">รหัสผ่านใหม่ <span class="req">*</span></label>
+              <div class="input-icon" data-ic="lock"><input class="input" id="pw_new" name="pw" type="password" autocomplete="new-password" required></div></div>
+            <div class="field"><label for="pw_cf">ยืนยันรหัสผ่านใหม่ <span class="req">*</span></label>
+              <div class="input-icon" data-ic="lock"><input class="input" id="pw_cf" name="cf" type="password" autocomplete="new-password" required></div></div>
+            <div class="pw-rules" data-pwrules="pw_new"></div>
+            <button class="btn btn-primary btn-block" type="submit" id="pwBtn">บันทึกรหัสผ่านใหม่</button>
+            <p class="hint" style="text-align:center;margin:0" id="pwCancelWrap"><a href="#" id="pwCancel" style="color:var(--primary);font-weight:600">ออกจากระบบ</a></p>
           </form>
         </div>
         <div class="login-foot" id="loginFoot"></div>

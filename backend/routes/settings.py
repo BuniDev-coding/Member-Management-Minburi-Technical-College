@@ -20,7 +20,7 @@ from models import (db, Position, AcademicYear, Department, Member, MemberPositi
                     OPTION_CATEGORIES, STATUSES, TEMPLATES)
 from models.member import ACTIVITY_CATEGORIES
 from routes.members import in_year_clause
-from utils.auth import error, login_required, permission_required
+from utils.auth import error, login_required, permission_required, org_wide_required
 from utils.validators import ValidationError, clean_str, parse_bool, parse_date, parse_int
 
 bp = Blueprint("settings", __name__, url_prefix="/api")
@@ -233,6 +233,7 @@ def _dept_from(d: Department, data):
 
 @bp.post("/departments")
 @permission_required("settings", "applications")
+@org_wide_required
 def create_department():
     d = Department()
     try:
@@ -246,6 +247,7 @@ def create_department():
 
 @bp.put("/departments/<int:did>")
 @permission_required("settings", "applications")
+@org_wide_required
 def update_department(did):
     d = db.get_or_404(Department, did, description="ไม่พบแผนกวิชา")
     try:
@@ -257,6 +259,7 @@ def update_department(did):
 
 @bp.delete("/departments/<int:did>")
 @permission_required("settings", "applications")
+@org_wide_required
 def delete_department(did):
     d = db.get_or_404(Department, did, description="ไม่พบแผนกวิชา")
     from models import Student

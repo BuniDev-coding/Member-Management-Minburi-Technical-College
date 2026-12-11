@@ -12,7 +12,7 @@ from datetime import datetime
 from flask import Blueprint, current_app, jsonify, request, send_file
 
 from models import db, AcademicYear, Department, Member, MemberPosition, Position
-from utils.auth import error, login_required, permission_required
+from utils.auth import error, permission_required
 from utils.validators import ValidationError, clean_str, parse_date, parse_int
 
 bp = Blueprint("committee", __name__, url_prefix="/api/committee")
@@ -36,7 +36,7 @@ def committee_rows(year, department_id=None):
 
 
 @bp.get("")
-@login_required
+@permission_required("members.view", "reports")
 def list_committee():
     year = _year(parse_int(request.args.get("year_id")))
     if not year:
