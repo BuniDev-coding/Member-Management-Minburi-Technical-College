@@ -1,8 +1,8 @@
 """กู้คืนฐานข้อมูลและรูปจากไฟล์สำรอง (.zip หรือ .dump / .db รุ่นเก่า)
 
-    docker compose stop app backup
+    docker compose stop app
     docker compose run --rm app python restore_backup.py app_20261214_150000.zip
-    docker compose start app backup
+    docker compose start app
 
 - ข้อมูลปัจจุบันจะถูกแทนที่ทั้งหมด ระบบจึงสำรองข้อมูลปัจจุบันไว้ให้ก่อนเสมอ
 - กู้คืนใน transaction เดียว: ผิดพลาดตรงไหน ฐานข้อมูลจะกลับเป็นเหมือนเดิม
@@ -37,7 +37,7 @@ def main():
         images = backup.restore(path, Config.SQLALCHEMY_DATABASE_URI, Config.UPLOAD_FOLDER)
     except backup.BackupError as e:
         sys.exit(f"กู้คืนไม่สำเร็จ: {e}")
-    print(f"กู้คืนเรียบร้อย (รูป {images} ไฟล์) — เปิดเว็บได้ด้วย docker compose start app backup")
+    print(f"กู้คืนเรียบร้อย (รูป {images} ไฟล์) — เปิดเว็บได้ด้วย docker compose start app")
 
 
 if __name__ == "__main__":

@@ -1,12 +1,11 @@
 """สำรองข้อมูล: ฐานข้อมูล + รูปที่อัปโหลด (ดู utils/backup.py)
 
-GET    /api/backups               รายการไฟล์สำรอง และผลการสำรองอัตโนมัติครั้งล่าสุด
+GET    /api/backups               รายการไฟล์สำรอง
 POST   /api/backups               สำรองตอนนี้ -> database/backups/app_YYYYMMDD_HHMMSS.zip
 GET    /api/backups/<name>        ดาวน์โหลดไฟล์สำรอง
 DELETE /api/backups/<name>        ลบไฟล์สำรอง
 """
 import os
-from datetime import datetime, timedelta
 
 from flask import Blueprint, current_app, jsonify, send_from_directory
 
@@ -21,22 +20,10 @@ def _folder():
     return current_app.config["BACKUP_FOLDER"]
 
 
-def _auto_status():
-    """ผลการสำรองอัตโนมัติครั้งล่าสุด — เกิน 2 วันไม่มีผลใหม่ถือว่างานอัตโนมัติไม่ทำงาน"""
-    st = backup.read_status(_folder())
-    if not st:
-        return {"ok": False, "time": None, "message": "ยังไม่เคยสำรองอัตโนมัติ"}
-    if datetime.now() - datetime.fromisoformat(st["time"]) > timedelta(days=2):
-        st.update(ok=False, message="ไม่มีการสำรองอัตโนมัติเกิน 2 วันแล้ว")
-    return st
-
-
 @bp.get("")
 @permission_required("backup")
 def list_backups():
-    cfg = current_app.config
-    return jsonify({"success": True, "items": backup.listing(_folder()),
-                    "auto": {**_auto_status(), "at": cfg["BACKUP_TIME"], "keep_days": cfg["BACKUP_KEEP_DAYS"]}})
+    return jsonify({"success": True, "items": backup.listing(_folder())})
 
 
 @bp.post("")

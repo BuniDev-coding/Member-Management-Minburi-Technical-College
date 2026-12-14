@@ -243,6 +243,9 @@ class Application(BaseModel):
     # บันทึกของเจ้าหน้าที่ (JSON) — อวท.10: {levels:{school:{no,date}}, regName, signed}
     #                                อวท.06: {approve, reason, regNo, regDate, comment, comment2, president, advisor, regName, signed}
     officer = db.Column(db.Text)
+    # ลายมือชื่อ ณ วันที่อนุมัติ (JSON) — {reg: {by, img}, president: {name, img}, advisor: {name, img}}
+    # แยกจาก officer เพราะช่องค้นหาใบสมัครค้นใน officer
+    signatures = db.Column(db.Text)
     leave_reason = db.Column(db.String(255))
     leave_date = db.Column(db.Date)
     # ผลการพิจารณา
@@ -279,6 +282,44 @@ class Application(BaseModel):
     @off.setter
     def off(self, v):
         self.officer = json.dumps(v or {}, ensure_ascii=False)
+
+    # ---- ลายมือชื่อเจ้าหน้าที่บนแบบฟอร์ม ----
+    def form_signatures(self, settings=None, frozen=True):
+        """{regSig, presSig, advSig} ที่แสดงบนแบบฟอร์ม — ใช้รูปที่เก็บไว้ตอนอนุมัติก่อน
+        ถ้าไม่มี (ยังไม่อนุมัติ / เปลี่ยนชื่อผู้ลงนามภายหลัง) ใช้รูปปัจจุบันของบัญชีและชมรม"""
+        off, out = self.off, {}
+        saved = json.loads(self.signatures or "{}") if frozen else {}
+        if off.get("signed"):
+            reg = saved.get("reg")
+            if reg and reg["by"] == off.get("regBy"):
+                out["regSig"] = reg["img"]
+            elif off.get("regBy"):
+                from .user import User
+                u = db.session.get(User, off["regBy"])
+                out["regSig"] = u.signature if u else None
+            elif settings is not None:   # ใบสมัครเดิมที่ไม่มี regBy ใช้ลายมือชื่อจากหน้าตั้งค่า
+                out["regSig"] = settings.registrar_signature
+        if self.form_type == "06":
+            # ใส่เฉพาะเมื่อชื่อในใบสมัครตรงกับเจ้าของลายมือชื่อ
+            same = lambda a, b: bool(a) and bool(b) and " ".join(str(a).split()) == " ".join(str(b).split())
+            c = self.club
+            for role, key in (("president", "presSig"), ("advisor", "advSig")):
+                s = saved.get(role)
+                if s and same(off.get(role), s["name"]):
+                    out[key] = s["img"]
+                elif c and getattr(c, role + "_signature") and same(off.get(role), getattr(c, role + "_name")):
+                    out[key] = getattr(c, role + "_signature")
+        return out
+
+    def freeze_signatures(self, settings=None):
+        """เก็บลายมือชื่อปัจจุบันไว้กับใบสมัคร — เปลี่ยนลายมือชื่อหรือลบบัญชีภายหลังไม่กระทบใบนี้"""
+        off, now, saved = self.off, self.form_signatures(settings, frozen=False), {}
+        if now.get("regSig"):
+            saved["reg"] = {"by": off.get("regBy"), "img": now["regSig"]}
+        for role, key in (("president", "presSig"), ("advisor", "advSig")):
+            if now.get(key):
+                saved[role] = {"name": off[role], "img": now[key]}
+        self.signatures = json.dumps(saved, ensure_ascii=False)
 
     @property
     def full_name(self):
@@ -334,22 +375,7 @@ class Application(BaseModel):
     def to_dict(self, settings=None, staff=False):
         d = self.to_summary()
         off = self.off
-        if off.get("signed"):
-            # ลายมือชื่อของผู้อนุมัติ (regBy) — ใบสมัครเดิมที่ไม่มี regBy ใช้ลายมือชื่อจากหน้าตั้งค่า
-            if off.get("regBy"):
-                from .user import User
-                u = db.session.get(User, off["regBy"])
-                off["regSig"] = u.signature if u else None
-            elif settings is not None:
-                off["regSig"] = settings.registrar_signature
-        # อวท.06: ลายมือชื่อประธาน/ครูที่ปรึกษาจากข้อมูลชมรม — ใส่เฉพาะเมื่อชื่อในใบสมัครตรงกับชื่อในชมรม
-        c = self.club if self.form_type == "06" else None
-        if c:
-            same = lambda a, b: bool(a) and bool(b) and " ".join(str(a).split()) == " ".join(str(b).split())
-            if c.president_signature and same(off.get("president"), c.president_name):
-                off["presSig"] = c.president_signature
-            if c.advisor_signature and same(off.get("advisor"), c.advisor_name):
-                off["advSig"] = c.advisor_signature
+        off.update(self.form_signatures(settings))
         off["leaveReason"] = self.leave_reason
         off["leaveDate"] = _d(self.leave_date)
         d.update({

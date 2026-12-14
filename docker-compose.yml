@@ -12,7 +12,7 @@
 #
 # ข้อมูลถาวร:
 #   volume avt-postgres   → ข้อมูล PostgreSQL
-#   ./database/backups    → ไฟล์สำรอง (สร้างอัตโนมัติทุกวัน · อยู่ในโฟลเดอร์โปรเจกต์ ไม่หายแม้ลบ volume)
+#   ./database/backups    → ไฟล์สำรอง (อยู่ในโฟลเดอร์โปรเจกต์ ไม่หายแม้ลบ volume)
 #   ./backend/uploads     → รูปที่อัปโหลด
 #   (บน Linux ให้สิทธิ์เขียนก่อน: sudo chown -R 10001 database/backups backend/uploads)
 
@@ -53,7 +53,7 @@ services:
     env_file:
       - path: .env
         required: false
-    environment: &app-env
+    environment:
       SECRET_KEY: ${SECRET_KEY:?กรุณาตั้ง SECRET_KEY ในไฟล์ .env ก่อน}
       FLASK_DEBUG: "0"
       TZ: Asia/Bangkok
@@ -63,35 +63,10 @@ services:
       POSTGRES_PORT: "5432"
       UPLOAD_FOLDER: backend/uploads
       BACKUP_FOLDER: database/backups
-      BACKUP_COPY_FOLDER: ""
       RESET_LIMIT_PER_IP: "100"   # Docker Desktop: ผู้ใช้ทุกเครื่องเห็นเป็น IP เดียวกัน (การล็อกรายบัญชียังทำงานตามปกติ)
     volumes:
       - ./database/backups:/app/database/backups
       - ./backend/uploads:/app/backend/uploads
-
-  # สำรองข้อมูลอัตโนมัติทุกวัน (ฐานข้อมูล + รูป) — ตั้งค่าด้วย BACKUP_* ใน .env
-  backup:
-    image: avt-member-system:latest
-    pull_policy: never        # ใช้ image เดียวกับ app ที่ build ในเครื่อง
-    container_name: avt-backup
-    restart: unless-stopped
-    command: ["python", "backup_job.py"]
-    init: true
-    depends_on:
-      app:
-        condition: service_healthy
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      <<: *app-env
-      BACKUP_COPY_FOLDER: ${BACKUP_COPY_DIR:+/app/backup-copy}
-    healthcheck:
-      disable: true           # ไม่ใช่เว็บ — ผลการสำรองดูได้ที่หน้า "บัญชีเจ้าหน้าที่ / สำรองข้อมูล"
-    volumes:
-      - ./database/backups:/app/database/backups
-      - ./backend/uploads:/app/backend/uploads:ro
-      - ${BACKUP_COPY_DIR:-./database/backups}:/app/backup-copy
 
   # HTTPS (ไม่บังคับ) — เปิดด้วย COMPOSE_PROFILES=https ใน .env ดู README หัวข้อ "เปิดใช้ HTTPS"
   https:

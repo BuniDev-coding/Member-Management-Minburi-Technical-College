@@ -1,10 +1,9 @@
-"""สำรองข้อมูล กู้คืน และงานอัตโนมัติ"""
+"""สำรองข้อมูลและกู้คืน"""
 import io
 import os
 import shutil
 import sqlite3
 import zipfile
-from datetime import datetime
 
 import pytest
 
@@ -30,7 +29,7 @@ def test_backup_contains_database_and_uploads(client, admin_token, photo):
     r = client.post("/api/backups", headers=auth(admin_token))
     assert r.status_code == 201, r.json
     item = r.json["item"]
-    assert item["has_uploads"] and not item["auto"]
+    assert item["has_uploads"]
     r = client.get("/api/backups", headers=auth(admin_token))
     assert item["name"] in [i["name"] for i in r.json["items"]]
     assert not [f for f in os.listdir(client.application.config["BACKUP_FOLDER"]) if f.endswith(".part")]
@@ -50,7 +49,7 @@ def test_backup_admin_only_and_safe_names(app, client, admin_token):
     tok = login(client, "reg_backup")
     assert client.get("/api/backups", headers=auth(tok)).status_code == 403
     assert client.post("/api/backups", headers=auth(tok)).status_code == 403
-    for bad in ("auto_status.json", "..%2F..%2F.env", "app_1.zip"):
+    for bad in ("secret.json", "..%2F..%2F.env", "app_1.zip"):
         assert client.get("/api/backups/" + bad, headers=auth(admin_token)).status_code in (400, 404)
 
 
@@ -102,45 +101,3 @@ def test_restore_rejects_wrong_type(tmp_path):
     _touch(tmp_path, "app_20260101_000000.dump")
     with pytest.raises(backup.BackupError):
         backup.restore(str(tmp_path / "app_20260101_000000.dump"), f"sqlite:///{tmp_path / 'x.db'}", str(tmp_path))
-
-
-def test_prune_only_old_auto_files(tmp_path):
-    old = [f"auto_202601{d:02d}_020000.zip" for d in range(1, 11)]
-    _touch(tmp_path, *old, "app_20250101_000000.zip", "app_20250101_000000.dump", "other.zip")
-    now = datetime(2026, 6, 1)
-    assert backup.prune(str(tmp_path), 0, now) == []
-    removed = backup.prune(str(tmp_path), 30, now)
-    assert sorted(removed) == old[:3]          # เก็บ 7 ไฟล์ล่าสุดไว้เสมอ
-    left = os.listdir(tmp_path)
-    assert {"app_20250101_000000.zip", "app_20250101_000000.dump", "other.zip"} <= set(left)
-
-
-def test_is_due_catches_up(tmp_path):
-    now = datetime(2026, 6, 2, 8, 0)
-    assert backup.is_due(str(tmp_path), "02:00", now)
-    _touch(tmp_path, "app_20260602_070000.zip", "auto_20260601_020001.zip")
-    assert backup.is_due(str(tmp_path), "02:00", now)          # เครื่องปิดตอนตี 2 → สำรองเมื่อเปิด
-    _touch(tmp_path, "auto_20260602_020001.zip")
-    assert not backup.is_due(str(tmp_path), "02:00", now)
-
-
-def test_job_copies_and_reports_status(app, client, admin_token, monkeypatch, tmp_path):
-    import backup_job
-    from config import Config
-    folder = tmp_path / "b"
-    monkeypatch.setattr(Config, "BACKUP_FOLDER", str(folder))
-    monkeypatch.setitem(app.config, "BACKUP_FOLDER", str(folder))
-    monkeypatch.setattr(Config, "BACKUP_COPY_FOLDER", str(tmp_path / "copy"))
-    assert client.get("/api/backups", headers=auth(admin_token)).json["auto"]["ok"] is False   # ยังไม่เคยสำรอง
-    assert backup_job.run_once()
-    names = [n for n in os.listdir(folder) if n.endswith(".zip")]
-    assert names == os.listdir(tmp_path / "copy") and names[0].startswith("auto_")
-    st = client.get("/api/backups", headers=auth(admin_token)).json["auto"]
-    assert st["ok"] and st["copied"]
-
-    # คัดลอกไม่ได้ → ยังสำรองสำเร็จ แต่ต้องแจ้งเตือน
-    _touch(tmp_path, "not-a-folder")
-    monkeypatch.setattr(Config, "BACKUP_COPY_FOLDER", str(tmp_path / "not-a-folder"))
-    assert backup_job.run_once()
-    st = client.get("/api/backups", headers=auth(admin_token)).json["auto"]
-    assert st["ok"] is False and "สำเนา" in st["message"]

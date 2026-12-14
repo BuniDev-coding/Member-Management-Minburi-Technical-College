@@ -265,6 +265,7 @@ def _approve(a, x, s):
     # ชื่อผู้อนุมัติ (ADMIN/นายทะเบียนที่กดอนุมัติ) ลงในแบบฟอร์มเสมอ — ลายมือชื่อใส่เมื่อเลือก "ลงนาม"
     o["regName"], o["regBy"], o["signed"] = g.user.display_name, g.user.id, True
     a.off = o
+    a.freeze_signatures(s)
     now = datetime.now()
     a.status, a.approved_at, a.approved_by, a.updated_at = "approved", now, g.user.id, now
     a.reject_reason, a.return_note = None, None

@@ -8,7 +8,7 @@ from flask import current_app
 from sqlalchemy import inspect, text
 
 from models import (db, Position, AcademicYear, User, Member, Province, District, Subdistrict, ROLE_PERMISSIONS,
-                    FormOption, OPTION_CATEGORIES, AppSetting, Club, Department, News, Student)
+                    FormOption, OPTION_CATEGORIES, AppSetting, Application, Club, Department, News, Student)
 
 ADDRESS_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "thai_address.json")
 
@@ -187,11 +187,23 @@ def _drop_users_role_check():
         raw.close()
 
 
+def migrate_signatures():
+    """ใบสมัครที่อนุมัติก่อนมีคอลัมน์ signatures → เก็บลายมือชื่อปัจจุบันไว้กับใบสมัคร (ครั้งเดียวต่อใบ)"""
+    rows = Application.query.filter(Application.status == "approved", Application.signatures.is_(None)).all()
+    if not rows:
+        return
+    settings = AppSetting.get()
+    for a in rows:
+        a.freeze_signatures(settings)
+    db.session.commit()
+
+
 def migrate_accounts():
     """บัญชีเจ้าหน้าที่ / นักเรียน: บทบาทนายทะเบียน การล็อกบัญชี และการยกเลิก token เดิม"""
     _drop_users_role_check()
     _add_missing_columns(User)
     _add_missing_columns(Student)
+    _add_missing_columns(Application)   # ลายมือชื่อ ณ วันที่อนุมัติ
     _add_missing_columns(Club)   # ลายมือชื่อประธานชมรม / ครูที่ปรึกษา
     # บทบาทเดิม 5 แบบ → 2 แบบ (ADMIN / นายทะเบียน)
     #   club_registrar → นายทะเบียน อวท.06 (คงชมรมเดิม) · admin / org_registrar / staff → นายทะเบียน อวท.10 + อวท.06
@@ -383,3 +395,4 @@ def ensure_defaults():
         db.session.commit()
     ensure_committee_positions()
     ensure_application_defaults()
+    migrate_signatures()

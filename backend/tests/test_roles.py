@@ -231,3 +231,58 @@ def test_approver_name_and_signature_on_form(app, client, admin_token, clubs_and
     off = client.get(f"/api/applications/{clubs_and_apps['app_10']}", headers=auth(t10)).json["item"]["off"]
     assert off["regName"] == client.get("/api/auth/me", headers=auth(t10)).json["user"]["display_name"]
     assert off["signed"] and off["regSig"] == SIG
+
+
+def test_signatures_frozen_at_approval(app, client, admin_token, clubs_and_apps):
+    """เปลี่ยนลายมือชื่อ เปลี่ยนประธานชมรม หรือลบบัญชีผู้อนุมัติ ต้องไม่กระทบใบที่อนุมัติแล้ว"""
+    from models import db, Application, Club
+    from seed_defaults import migrate_signatures
+    new_sig = SIG[:-8] + "AAAAAAA="   # คนละรูปกับ SIG
+    with app.app_context():
+        club = Club(name="ชมรมลายเซ็น", president_name="ประธานเดิม", advisor_name="ครูเดิม",
+                    president_signature=SIG, advisor_signature=SIG)
+        db.session.add(club)
+        db.session.flush()
+        sid = db.session.get(Application, clubs_and_apps["app_a"]).student_id
+        ap = Application(form_type="06", student_id=sid, status="submitted", first_name="ซ", last_name="ฌ",
+                         club_id=club.id, club_name=club.name, app_no="2569/8010")
+        db.session.add(ap)
+        db.session.commit()
+        aid, cid = ap.id, club.id
+    uid = make_user(app, "signer_frozen")
+    tok = login(client, "signer_frozen")
+    client.put("/api/auth/signature", headers=auth(tok), json={"signature": SIG})
+    r = client.post(f"/api/applications/{aid}/approve", headers=auth(tok),
+                    json={"no": "SG-06-9", "date": "2026-12-11", "noti": False})
+    assert r.status_code == 200, r.json
+
+    def off():
+        return client.get(f"/api/applications/{aid}", headers=auth(admin_token)).json["item"]["off"]
+
+    # ใบที่อนุมัติก่อนมีคอลัมน์นี้: ได้รับการเก็บลายมือชื่อให้ตอนเริ่มระบบ
+    with app.app_context():
+        db.session.get(Application, aid).signatures = None
+        db.session.commit()
+        migrate_signatures()
+
+    assert client.put("/api/auth/signature", headers=auth(tok), json={"signature": new_sig}).status_code == 200
+    r = client.put(f"/api/clubs/{cid}", headers=auth(admin_token), json={
+        "name": "ชมรมลายเซ็น", "president_name": "ประธานใหม่", "advisor_name": "ครูเดิม",
+        "president_signature": new_sig, "advisor_signature": new_sig})
+    assert r.status_code == 200, r.json
+    o = off()
+    assert (o["president"], o["presSig"], o["advSig"], o["regSig"]) == ("ประธานเดิม", SIG, SIG, SIG)
+
+    assert client.delete(f"/api/users/{uid}", headers=auth(admin_token)).status_code == 200
+    assert off()["regSig"] == SIG
+
+    # ยกเลิกแล้วอนุมัติใหม่โดยคนอื่น → ใช้ชื่อและลายมือชื่อของผู้อนุมัติคนใหม่
+    make_user(app, "signer_again")
+    tok2 = login(client, "signer_again")
+    client.put("/api/auth/signature", headers=auth(tok2), json={"signature": new_sig})
+    client.post(f"/api/applications/{aid}/unapprove", headers=auth(tok2))
+    r = client.post(f"/api/applications/{aid}/approve", headers=auth(tok2),
+                    json={"no": "SG-06-9", "date": "2026-12-12", "noti": False})
+    assert r.status_code == 200, r.json
+    o = off()
+    assert (o["president"], o["presSig"], o["regSig"]) == ("ประธานใหม่", new_sig, new_sig)

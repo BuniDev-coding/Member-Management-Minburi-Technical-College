@@ -410,6 +410,7 @@ CREATE TABLE IF NOT EXISTS applications (
 	avt_member_no VARCHAR(30), 
 	signature TEXT, 
 	officer TEXT, 
+	signatures TEXT, 
 	leave_reason VARCHAR(255), 
 	leave_date DATE, 
 	return_note TEXT, 

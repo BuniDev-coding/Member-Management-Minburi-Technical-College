@@ -7,7 +7,6 @@ database/app.db-journal
 database/backups/*.db
 database/backups/*.dump
 database/backups/*.zip
-database/backups/auto_status.json
 database/backups/*.part
 backend/uploads/*
 !backend/uploads/.gitkeep

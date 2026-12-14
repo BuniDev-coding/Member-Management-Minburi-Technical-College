@@ -1,14 +1,11 @@
-"""สำรอง / กู้คืนข้อมูล — ใช้ร่วมกันโดยปุ่มบนเว็บ (routes/backup.py) งานอัตโนมัติ (backup_job.py) และ restore_backup.py
+"""สำรอง / กู้คืนข้อมูล — ใช้ร่วมกันโดยปุ่มบนเว็บ (routes/backup.py) และ restore_backup.py
 
 ไฟล์สำรอง 1 ไฟล์ = .zip ที่มี
     database.dump (PostgreSQL) หรือ database.db (SQLite)
     uploads/...   รูปที่อัปโหลดทั้งหมด
 
-ชื่อไฟล์  app_YYYYMMDD_HHMMSS.zip   กดสำรองเอง — ไม่ถูกลบอัตโนมัติ
-          auto_YYYYMMDD_HHMMSS.zip  สำรองอัตโนมัติ — ลบเมื่อเก่าเกินกำหนด
-          app_*.dump / app_*.db     ไฟล์รุ่นเก่า (มีเฉพาะฐานข้อมูล)
+ชื่อไฟล์  app_YYYYMMDD_HHMMSS.zip · app_*.dump / app_*.db คือไฟล์รุ่นเก่า (มีเฉพาะฐานข้อมูล)
 """
-import json
 import os
 import re
 import shutil
@@ -16,15 +13,12 @@ import sqlite3
 import subprocess
 import tempfile
 import zipfile
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy.engine import make_url
 
-NAME_RE = re.compile(r"^(app|auto)_(\d{8}_\d{6})\.(zip|db|dump)$")
-AUTO_RE = re.compile(r"^auto_(\d{8}_\d{6})\.zip$")
+NAME_RE = re.compile(r"^app_(\d{8}_\d{6})\.(zip|db|dump)$")
 DB_CONTAINER = "avt-postgres"   # ชื่อ container ใน docker-compose.yml
-STATUS_FILE = "auto_status.json"
-KEEP_AT_LEAST = 7               # เก็บไฟล์อัตโนมัติล่าสุดไว้อย่างน้อยเท่านี้ แม้จะเก่าเกินกำหนด
 
 
 class BackupError(RuntimeError):
@@ -74,14 +68,14 @@ def _dump_postgres(url, path):
 # =====================================================================
 # สำรอง
 # =====================================================================
-def create(db_url, folder, uploads, prefix="app"):
+def create(db_url, folder, uploads):
     """สร้างไฟล์สำรอง คืนชื่อไฟล์ — ผิดพลาดตรงไหนจะไม่เหลือไฟล์ที่ไม่สมบูรณ์ไว้ในรายการ"""
     url = make_url(db_url)
     backend = url.get_backend_name()
     if backend not in ("postgresql", "sqlite"):
         raise BackupError("รองรับเฉพาะ PostgreSQL และ SQLite")
     os.makedirs(folder, exist_ok=True)
-    name = f"{prefix}_{datetime.now():%Y%m%d_%H%M%S}.zip"
+    name = f"app_{datetime.now():%Y%m%d_%H%M%S}.zip"
     final = os.path.join(folder, name)
     part, db_part = final + ".part", final + ".db.part"
     try:
@@ -119,71 +113,9 @@ def listing(folder):
     for name in os.listdir(folder):
         m = NAME_RE.match(name)
         if m:
-            items.append({"name": name, "size": os.path.getsize(os.path.join(folder, name)), "auto": m[1] == "auto",
-                          "has_uploads": m[3] == "zip",
-                          "created_at": datetime.strptime(m[2], "%Y%m%d_%H%M%S").isoformat()})
+            items.append({"name": name, "size": os.path.getsize(os.path.join(folder, name)), "has_uploads": m[2] == "zip",
+                          "created_at": datetime.strptime(m[1], "%Y%m%d_%H%M%S").isoformat()})
     return sorted(items, key=lambda i: i["created_at"], reverse=True)
-
-
-# =====================================================================
-# งานอัตโนมัติ
-# =====================================================================
-def prune(folder, keep_days, now=None):
-    """ลบเฉพาะไฟล์ auto_* ที่เก่าเกิน keep_days (0 = ไม่ลบ) คืนรายชื่อที่ลบ"""
-    if keep_days <= 0 or not os.path.isdir(folder):
-        return []
-    limit = (now or datetime.now()) - timedelta(days=keep_days)
-    autos = sorted((n for n in os.listdir(folder) if AUTO_RE.match(n)), reverse=True)
-    old = [n for n in autos[KEEP_AT_LEAST:] if datetime.strptime(AUTO_RE.match(n)[1], "%Y%m%d_%H%M%S") < limit]
-    for n in old:
-        os.remove(os.path.join(folder, n))
-    return old
-
-
-def mirror(folder, copy_folder):
-    """คัดลอกไฟล์สำรองที่ปลายทางยังไม่มี (หรือขนาดไม่ตรง) คืนจำนวนที่คัดลอก"""
-    os.makedirs(copy_folder, exist_ok=True)
-    count = 0
-    for name in os.listdir(folder):
-        if not NAME_RE.match(name):
-            continue
-        src, dst = os.path.join(folder, name), os.path.join(copy_folder, name)
-        if os.path.exists(dst) and os.path.getsize(dst) == os.path.getsize(src):
-            continue
-        shutil.copyfile(src, dst + ".part")
-        os.replace(dst + ".part", dst)
-        count += 1
-    return count
-
-
-def last_due(at, now):
-    """เวลาที่ควรสำรองครั้งล่าสุด (at = "HH:MM")"""
-    hh, mm = (int(x) for x in at.split(":"))
-    due = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
-    return due if due <= now else due - timedelta(days=1)
-
-
-def is_due(folder, at, now=None):
-    """True ถ้ายังไม่มีไฟล์อัตโนมัติตั้งแต่รอบล่าสุด — เครื่องปิดอยู่ตอนถึงเวลา จะสำรองทันทีที่เปิด"""
-    now = now or datetime.now()
-    newest = next((i for i in listing(folder) if i["auto"]), None)
-    return newest is None or datetime.fromisoformat(newest["created_at"]) < last_due(at, now)
-
-
-def write_status(folder, **data):
-    os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, STATUS_FILE)
-    with open(path + ".part", "w", encoding="utf-8") as f:
-        json.dump({"time": datetime.now().isoformat(timespec="seconds"), **data}, f, ensure_ascii=False)
-    os.replace(path + ".part", path)
-
-
-def read_status(folder):
-    try:
-        with open(os.path.join(folder, STATUS_FILE), encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
 
 
 # =====================================================================

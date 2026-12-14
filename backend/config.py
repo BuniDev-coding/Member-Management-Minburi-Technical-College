@@ -8,7 +8,6 @@
 ถ้าตั้ง DATABASE_URL จะใช้ค่านั้นแทน เช่น sqlite:///database/app.db
 """
 import os
-import re
 import secrets
 from datetime import timedelta
 
@@ -54,12 +53,6 @@ def env_int(key, default):
 def env_bool(key, default=False):
     v = env_str(key, "")
     return default if v == "" else v.lower() in ("1", "true", "yes", "on")
-
-
-def env_time(key, default):
-    """เวลา HH:MM — รูปแบบผิดใช้ค่าเริ่มต้น"""
-    v = env_str(key, default)
-    return v if re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", v) else default
 
 
 def env_path(key, default):
@@ -134,11 +127,6 @@ class Config:
     # ---- ไฟล์ ----------------------------------------------------------
     UPLOAD_FOLDER = env_path("UPLOAD_FOLDER", "backend/uploads")
     BACKUP_FOLDER = env_path("BACKUP_FOLDER", "database/backups")
-    # สำรองอัตโนมัติ (backup_job.py)
-    BACKUP_TIME = env_time("BACKUP_TIME", "02:00")
-    BACKUP_KEEP_DAYS = env_int("BACKUP_KEEP_DAYS", 30)                # 0 = ไม่ลบไฟล์เก่า
-    # ที่เก็บสำเนา (ว่าง = ไม่คัดลอก) — ใน Docker ใช้ตำแหน่งที่ผูกกับ BACKUP_COPY_DIR ใน docker-compose.yml
-    BACKUP_COPY_FOLDER = env_str("BACKUP_COPY_FOLDER", env_str("BACKUP_COPY_DIR"))
     FONT_FOLDER = os.path.join(BASE_DIR, "fonts")
     FRONTEND_FOLDER = os.path.join(PROJECT_DIR, "frontend")
     MAX_UPLOAD_MB = env_int("MAX_UPLOAD_MB", 5)                       # ต่อไฟล์

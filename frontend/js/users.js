@@ -226,13 +226,9 @@
   async function loadBackups() {
     const body = document.getElementById('backupBody');
     try {
-      const res = await API.get('/api/backups'), items = res.items, auto = res.auto;
-      const info = document.getElementById('autoBackup');
-      info.className = 'hint ' + (auto.ok ? 'ok' : 'error');
-      info.textContent = `สำรองอัตโนมัติทุกวัน ${auto.at} น. ${auto.keep_days > 0 ? `(เก็บ ${auto.keep_days} วัน) ` : ''}· `
-        + [auto.time && 'ล่าสุด ' + Fmt.datetime(auto.time), auto.message, auto.copied && 'คัดลอกสำเนาแล้ว'].filter(Boolean).join(' · ');
+      const items = (await API.get('/api/backups')).items;
       body.innerHTML = items.map(b => `<tr>
-        <td class="num">${Icons.database.replace('<svg', '<svg style="width:16px;vertical-align:-3px;color:var(--primary);margin-right:6px"')}${esc(b.name)} <span class="badge ${b.auto ? 'green' : 'gray'}">${b.auto ? 'อัตโนมัติ' : 'สำรองเอง'}</span>${b.has_uploads ? '' : ' <span class="badge orange">ไม่มีรูป</span>'}</td>
+        <td class="num">${Icons.database.replace('<svg', '<svg style="width:16px;vertical-align:-3px;color:var(--primary);margin-right:6px"')}${esc(b.name)}${b.has_uploads ? '' : ' <span class="badge orange">ไม่มีรูป</span>'}</td>
         <td>${Fmt.datetime(b.created_at)}</td><td class="num">${Fmt.size(b.size)}</td>
         <td style="text-align:right;white-space:nowrap">
           <button class="btn btn-sm" data-dl="${esc(b.name)}">${Icons.download}ดาวน์โหลด</button>
