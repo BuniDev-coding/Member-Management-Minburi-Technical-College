@@ -1,6 +1,7 @@
 """ตั้งค่าการทดสอบ: ใช้ฐานข้อมูล SQLite ชั่วคราว (ไม่แตะฐานข้อมูลจริง)
 
 รัน:  cd backend && python -m pytest -q
+ทดสอบกับ PostgreSQL: ตั้ง TEST_DATABASE_URL เป็นฐานข้อมูลเปล่าสำหรับทดสอบโดยเฉพาะ (ดู README)
 """
 import os
 import sys
@@ -11,10 +12,13 @@ import pytest
 _TMP = tempfile.mkdtemp(prefix="avt-test-")
 os.environ.update({
     "SECRET_KEY": "test-secret-key-for-pytest-only-0123456789",
-    "DATABASE_URL": "sqlite:///" + os.path.join(_TMP, "test.db").replace("\\", "/"),
+    "DATABASE_URL": os.environ.get("TEST_DATABASE_URL")
+    or "sqlite:///" + os.path.join(_TMP, "test.db").replace("\\", "/"),
     "UPLOAD_FOLDER": os.path.join(_TMP, "uploads"),
     "BACKUP_FOLDER": os.path.join(_TMP, "backups"),
     "SMTP_HOST": "",
+    "CORS_ORIGINS": "",
+    "TRUST_PROXY": "0",
     "FLASK_DEBUG": "0",
 })
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

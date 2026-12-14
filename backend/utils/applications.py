@@ -92,6 +92,9 @@ def missing_fields(app: Application):
 def next_app_no(settings: AppSetting, form_type, year=None):
     year = year or current_be_year()
     col = f"app_seq_{form_type}"
+    # ล็อกแถวตั้งค่าจนกว่าจะ commit — นักเรียนยื่นพร้อมกันหลายคนจะไม่ได้เลขที่ซ้ำ (SQLite ไม่มีผล)
+    db.session.flush()
+    db.session.refresh(settings, with_for_update=True)
     while True:
         seq = (getattr(settings, col) or 0) + 1
         setattr(settings, col, seq)

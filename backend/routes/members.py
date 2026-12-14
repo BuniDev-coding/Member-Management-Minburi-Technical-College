@@ -48,7 +48,7 @@ def build_member_query(args):
     if text:
         like = f"%{text}%"
         conds = [Member.first_name.ilike(like), Member.last_name.ilike(like), Member.nickname.ilike(like),
-                 Member.member_no.like(like), Member.student_id.like(like),
+                 Member.member_no.ilike(like), Member.student_id.ilike(like),
                  (Member.first_name + " " + Member.last_name).ilike(like)]
         parts = text.split()
         if len(parts) >= 2:   # ค้นหา "ชื่อ นามสกุล"
@@ -59,7 +59,7 @@ def build_member_query(args):
         q = q.filter(or_(Member.first_name.ilike(like), Member.last_name.ilike(like),
                          (Member.first_name + " " + Member.last_name).ilike(like)))
     if clean_str(args.get("member_no")):
-        q = q.filter(Member.member_no.like(f"%{args['member_no'].strip()}%"))
+        q = q.filter(Member.member_no.ilike(f"%{args['member_no'].strip()}%"))
 
     year_id = parse_int(args.get("year_id"))
     position_id = parse_int(args.get("position_id"))
@@ -140,7 +140,7 @@ def list_members():
         items = rows[(page - 1) * per_page: page * per_page]
     else:
         cols = SORTS.get(sort, SORTS["member_no"])
-        q = q.order_by(*[c.desc() if desc else c.asc() for c in cols], Member.id)
+        q = q.order_by(*[c.desc().nullslast() if desc else c.asc().nullsfirst() for c in cols], Member.id)
         items = [m.to_summary() for m in q.offset((page - 1) * per_page).limit(per_page).all()]
         year_override(items)
 

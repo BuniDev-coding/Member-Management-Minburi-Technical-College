@@ -12,14 +12,23 @@
 |---|---|
 | Frontend | HTML, CSS, Vanilla JavaScript (`fetch()`), Chart.js |
 | Backend | Python Flask (REST API), JWT, bcrypt |
-| Database | SQLite (`database/app.db`) ผ่าน Flask-SQLAlchemy ย้ายไป PostgreSQL/MySQL ได้ |
+| Database | PostgreSQL 17 (รันใน Docker) ผ่าน Flask-SQLAlchemy |
 | รายงาน | openpyxl (Excel), reportlab + ฟอนต์ Sarabun (PDF ภาษาไทย) |
 
 ---
 
 ## 1. การติดตั้ง
 
-ต้องมี **Python 3.10 ขึ้นไป**
+ทั้งเว็บและฐานข้อมูลรันใน Docker — ต้องมีแค่ **Docker Desktop**
+
+- **Windows:** เปิด Docker Desktop แล้วดับเบิลคลิก `run.bat` (สร้าง `.env` สุ่มรหัสลับ build และเปิดเว็บให้)
+- **macOS / Linux:** ดูหัวข้อ [ติดตั้งด้วย Docker](#ติดตั้งด้วย-docker-ทั้งเว็บและฐานข้อมูล)
+
+เปิดเบราว์เซอร์ที่ **http://127.0.0.1:5000** · แก้โค้ดหรือ `.env` แล้วรัน `run.bat` (หรือ `docker compose up -d --build`) อีกครั้ง
+
+### รันแบบนักพัฒนา (ไม่ต้อง build ใหม่ทุกครั้งที่แก้โค้ด)
+
+เว็บรันด้วย Python ในเครื่อง ส่วน PostgreSQL ยังอยู่ใน Docker — ต้องมี **Python 3.10 ขึ้นไป**
 
 ```bash
 cd managemember
@@ -35,18 +44,17 @@ source backend/.venv/bin/activate       # macOS / Linux
 pip install -r backend/requirements.txt
 ```
 
-ฐานข้อมูลจะถูกสร้างอัตโนมัติเมื่อรันระบบครั้งแรก (พร้อมข้อมูลจังหวัด/อำเภอ/ตำบล/รหัสไปรษณีย์ทั้งประเทศ และบัญชี `admin`)
+ตารางในฐานข้อมูลจะถูกสร้างอัตโนมัติเมื่อรันระบบครั้งแรก (พร้อมข้อมูลจังหวัด/อำเภอ/ตำบล/รหัสไปรษณีย์ทั้งประเทศ และบัญชี `admin`)
 
-## 2. การรันระบบ
+## 2. การรันระบบ (แบบนักพัฒนา)
 
 ```bash
 cd backend
+python -c "import config"           # ครั้งแรกเท่านั้น: สร้าง .env และสุ่มรหัสผ่านให้
+docker compose stop app             # ปิดเว็บใน Docker ก่อน (ใช้พอร์ตเดียวกัน)
+docker compose up -d --wait db      # เปิดเฉพาะ PostgreSQL
 python app.py
 ```
-
-เปิดเบราว์เซอร์ที่ **http://127.0.0.1:5000**
-
-บน Windows ดับเบิลคลิก `run.bat` ได้เลย (สคริปต์จะสร้าง venv, ติดตั้งแพ็กเกจ, และเปิดเซิร์ฟเวอร์ให้)
 
 ### บัญชีเริ่มต้น
 
@@ -65,16 +73,13 @@ python -m pytest -q                 # ทดสอบอัตโนมัติ
 python smoke_test.py                # ทดสอบระบบที่รันอยู่ (http://127.0.0.1:5000) หลังติดตั้ง
 ```
 
-### คำสั่งที่ใช้บ่อย
-
-| คำสั่ง | ผล |
-|---|---|
-| `sqlite3 database/app.db < database/schema.sql` | สร้างฐานข้อมูลเปล่าจาก SQL (ไม่บังคับ ระบบสร้างตารางเองเมื่อรันครั้งแรก) |
+ทดสอบอัตโนมัติใช้ SQLite ชั่วคราวเป็นค่าเริ่มต้น ถ้าจะทดสอบกับ PostgreSQL ให้สร้างฐานข้อมูลเปล่าแยกต่างหาก
+(`docker exec avt-postgres createdb -U avt avt_test`) แล้วตั้ง `TEST_DATABASE_URL=postgresql+psycopg2://avt:<รหัสผ่าน>@127.0.0.1:5432/avt_test`
 
 ### ไฟล์ตั้งค่า `.env`
 
 ค่าตั้งค่าทั้งหมดอยู่ในไฟล์ **`.env`** ที่โฟลเดอร์หลักของโปรเจกต์
-- รันครั้งแรกถ้ายังไม่มีไฟล์ ระบบจะสร้างจาก [.env.example](.env.example) ให้อัตโนมัติ และ**สุ่ม `SECRET_KEY` ให้**
+- รันครั้งแรกถ้ายังไม่มีไฟล์ ระบบจะสร้างจาก [.env.example](.env.example) ให้อัตโนมัติ และ**สุ่ม `SECRET_KEY` กับ `POSTGRES_PASSWORD` ให้**
 - แก้ค่าแล้วต้องรีสตาร์ตเซิร์ฟเวอร์
 - **ห้ามนำ `.env` ขึ้น Git หรือส่งต่อ** (อยู่ใน `.gitignore` แล้ว) ให้ใช้ `.env.example` เป็นแม่แบบแทน
 
@@ -82,26 +87,64 @@ python smoke_test.py                # ทดสอบระบบที่รั
 |---|---|---|
 | `SECRET_KEY` | (สุ่มให้ตอนสร้างไฟล์) | กุญแจเซ็น token — ถ้าเปลี่ยน ผู้ใช้ทุกคนต้อง login ใหม่ |
 | `JWT_EXPIRES_HOURS` | `8` | อายุการเข้าสู่ระบบ (ชั่วโมง) |
-| `DATABASE_URL` | `sqlite:///database/app.db` | ที่อยู่ฐานข้อมูล (path สัมพัทธ์นับจากโฟลเดอร์หลัก) |
+| `POSTGRES_USER` / `POSTGRES_DB` | `avt` / `managemember` | ผู้ใช้และชื่อฐานข้อมูล PostgreSQL |
+| `POSTGRES_PASSWORD` | (สุ่มให้ตอนสร้างไฟล์) | รหัสผ่านฐานข้อมูล — มีผลตอนสร้างฐานข้อมูลครั้งแรก |
+| `POSTGRES_HOST` / `POSTGRES_PORT` | `127.0.0.1` / `5432` | ที่อยู่ฐานข้อมูล (เปลี่ยนพอร์ตได้ถ้าชนกับโปรแกรมอื่น) |
+| `DATABASE_URL` | (ว่าง) | ใช้ฐานข้อมูลอื่นแทน เช่น `sqlite:///database/app.db` — มีผลเหนือ `POSTGRES_*` |
 | `HOST` / `PORT` | `127.0.0.1` / `5000` | ที่อยู่เซิร์ฟเวอร์ (ให้เครื่องอื่นใน LAN เข้าได้ใช้ `HOST=0.0.0.0`) |
+| `RESET_LIMIT_PER_IP` | `10` (ใน Docker `100`) | จำนวนครั้งที่ลองตั้งรหัสผ่านใหม่ได้ต่อ IP ใน 15 นาที |
 | `FLASK_DEBUG` | `0` | `1` = โหมดพัฒนา, `0` = ใช้งานจริง |
-| `CORS_ORIGINS` | `*` | โดเมนที่เรียก API ได้ กรณีเปิด frontend แยกพอร์ต (คั่นด้วย `,`) |
+| `CORS_ORIGINS` | (ว่าง) | โดเมนอื่นที่เรียก API ได้ กรณีเปิด frontend แยกพอร์ต (คั่นด้วย `,`) — ว่าง = เฉพาะเว็บของระบบเอง |
+| `BACKUP_TIME` / `BACKUP_KEEP_DAYS` | `02:00` / `30` | เวลาสำรองอัตโนมัติทุกวัน / จำนวนวันที่เก็บ (`0` = ไม่ลบ) |
+| `BACKUP_COPY_DIR` | (ว่าง) | โฟลเดอร์เก็บสำเนาไฟล์สำรองอีกที่ เช่น `E:/avt-backup` |
+| `COMPOSE_PROFILES` / `SITE_ADDRESS` / `TRUST_PROXY` | (ว่าง) | เปิดใช้ HTTPS — ดู [เปิดใช้ HTTPS](#เปิดใช้-https) |
 | `UPLOAD_FOLDER` / `BACKUP_FOLDER` | `backend/uploads` / `database/backups` | โฟลเดอร์รูปภาพ / ไฟล์สำรอง |
 | `MAX_UPLOAD_MB` / `MAX_REQUEST_MB` | `5` / `20` | ขนาดรูปสูงสุดต่อไฟล์ / ขนาดรวมต่อการบันทึก 1 ครั้ง |
 | `ORG_NAME` | ชื่อองค์การ | ชื่อหัวรายงาน Excel/PDF |
 
 ค่าที่ตั้งเป็น environment variable ของระบบปฏิบัติการ (เช่นบนเซิร์ฟเวอร์จริง) จะมีผลเหนือค่าในไฟล์ `.env`
 
-### ย้ายไป PostgreSQL / MySQL
+### ฐานข้อมูล PostgreSQL (Docker)
 
-แก้ `DATABASE_URL` ในไฟล์ `.env` แล้วติดตั้งไดรเวอร์:
+PostgreSQL 17 รันใน container `avt-postgres` ข้อมูลอยู่ใน volume `avt-postgres` และเปิดพอร์ตให้เฉพาะเครื่องนี้ (`127.0.0.1`)
+
+| คำสั่ง | ผล |
+|---|---|
+| `docker compose up -d db` | เปิด PostgreSQL |
+| `docker compose stop db` | ปิด (ข้อมูลไม่หาย) |
+| `docker compose logs -f db` | ดู log |
+| `docker exec -it avt-postgres psql -U avt -d managemember` | เปิดหน้าคำสั่ง SQL |
+
+> ⚠️ `docker compose down -v` **ลบข้อมูลทั้งหมดใน PostgreSQL** — ถ้าแค่จะปิดใช้ `stop` หรือ `down` (ไม่มี `-v`)
+
+**ย้ายข้อมูลจาก SQLite เดิม (`database/app.db`)** — ปิดเว็บก่อน แล้วรันครั้งเดียว (ไฟล์เดิมไม่ถูกแก้ไข):
 
 ```bash
-pip install psycopg2-binary   # postgresql+psycopg2://user:pass@localhost:5432/managemember
-pip install PyMySQL           # mysql+pymysql://user:pass@localhost:3306/managemember?charset=utf8mb4
+docker compose up -d --wait db
+cd backend
+python migrate_to_postgres.py              # --replace = ล้างข้อมูลใน PostgreSQL แล้วย้ายใหม่
 ```
 
-โค้ดทั้งหมดใช้ SQLAlchemy จึงไม่ต้องแก้ส่วนอื่น (ปุ่มสำรองข้อมูลในระบบรองรับเฉพาะ SQLite ฐานข้อมูลอื่นให้ใช้ `pg_dump` / `mysqldump`)
+ไฟล์ `.env` เดิมต้องลบหรือใส่ `#` หน้าบรรทัด `DATABASE_URL=sqlite:///...` แล้วเพิ่ม `POSTGRES_*` ตาม [.env.example](.env.example) ก่อน
+ถ้าเดิมรันเว็บใน Docker ด้วย SQLite ให้ย้ายด้วย `docker compose run --rm --build app python migrate_to_postgres.py` ก่อนเปิด `app`
+
+### สำรองและกู้คืนข้อมูล
+
+ไฟล์สำรอง 1 ไฟล์ (`.zip`) มีทั้งฐานข้อมูลและรูปที่อัปโหลด เก็บใน `database/backups`
+
+- `app_*.zip` — กดปุ่มสำรองเอง ไม่ถูกลบอัตโนมัติ
+- `auto_*.zip` — service `backup` สร้างทุกวันตาม `BACKUP_TIME` (เครื่องปิดอยู่จะสำรองทันทีที่เปิด) และลบเมื่อเก่าเกิน `BACKUP_KEEP_DAYS` โดยเก็บ 7 ไฟล์ล่าสุดไว้เสมอ
+- **ควรตั้ง `BACKUP_COPY_DIR`** เป็นไดรฟ์อื่นหรือโฟลเดอร์ที่ซิงก์ขึ้นคลาวด์ เพื่อให้มีสำเนานอกเครื่องนี้ (โฟลเดอร์/ไดรฟ์ต้องมีอยู่ตอนเปิดระบบ) ไฟล์สำรองมีข้อมูลส่วนบุคคลและไม่ได้เข้ารหัส จึงควรจำกัดคนที่เข้าถึงโฟลเดอร์นั้น
+- ดูผลครั้งล่าสุดได้ที่หน้า "บัญชีเจ้าหน้าที่ / สำรองข้อมูล" หรือ `docker compose logs backup`
+- **ไฟล์สำรองไม่มี `.env`** — คัดลอก `.env` เก็บไว้ในที่ปลอดภัยแยกต่างหาก (เช่น โปรแกรมจัดการรหัสผ่าน) ถ้า `SECRET_KEY` / `ID_HASH_KEY` หาย จะเทียบเลขบัตรประชาชนเดิมไม่ได้แม้กู้ฐานข้อมูลสำเร็จ
+
+**กู้คืน** (ข้อมูลปัจจุบันถูกแทนที่ทั้งหมด ระบบสำรองข้อมูลปัจจุบันไว้ให้ก่อน · ใช้กับไฟล์ `.dump` รุ่นเก่าได้ด้วย แต่จะไม่มีรูป):
+
+```bash
+docker compose stop app backup
+docker compose run --rm app python restore_backup.py app_YYYYMMDD_HHMMSS.zip
+docker compose start app backup
+```
 
 ### ใช้งานจริง (Production)
 
@@ -113,22 +156,39 @@ waitress-serve --host=0.0.0.0 --port=5000 app:app
 
 ก่อนใช้งานจริงตรวจในไฟล์ `.env` ว่า `FLASK_DEBUG=0` และ `SECRET_KEY` เป็นค่าสุ่มยาว ๆ
 
-### ติดตั้งด้วย Docker
+### ติดตั้งด้วย Docker (ทั้งเว็บและฐานข้อมูล)
 
 ```bash
-cp .env.example .env               # แล้วใส่ SECRET_KEY (python -c "import secrets; print(secrets.token_hex(32))")
+cp .env.example .env               # แล้วใส่ SECRET_KEY และ POSTGRES_PASSWORD (python -c "import secrets; print(secrets.token_hex(32))")
 docker compose up -d --build
 docker compose ps                  # STATUS ต้องเป็น healthy (ตรวจผ่าน /api/health ทุก 30 วินาที)
 docker compose exec app python smoke_test.py
 ```
 
-- ข้อมูลถาวรอยู่ใน volume `avt-database` (ฐานข้อมูล + ไฟล์สำรอง) และ `avt-uploads` (รูปภาพ) — `docker compose down` ไม่ลบข้อมูล (ยกเว้นใส่ `-v`)
-- อัปเดตรุ่นใหม่: `git pull && docker compose up -d --build` — ระบบเพิ่มคอลัมน์/ปรับตารางให้อัตโนมัติตอนเริ่มทำงาน
-  และสำรองไฟล์ฐานข้อมูลไว้ที่ `database/backups/before-migrate-*.db` ก่อนปรับโครงสร้างตาราง `users`
-- ถ้าเปิดผ่าน HTTPS / reverse proxy ให้ตั้ง `PUBLIC_BASE_URL` และ `CORS_ORIGINS` เป็นโดเมนจริง
+- ไฟล์สำรองอยู่ที่ `database/backups` และรูปอยู่ที่ `backend/uploads` ในเครื่อง · ฐานข้อมูลอยู่ใน volume `avt-postgres` — `docker compose down` ไม่ลบข้อมูล (ยกเว้นใส่ `-v`)
+- อัปเดตรุ่นใหม่: `git pull && docker compose up -d --build` — ระบบเพิ่มคอลัมน์/ปรับตารางให้อัตโนมัติตอนเริ่มทำงาน (กดสำรองข้อมูลก่อนอัปเดตทุกครั้ง)
+- Linux: ให้ container เขียนโฟลเดอร์ได้ก่อนเปิดครั้งแรก — `sudo chown -R 10001 database/backups backend/uploads`
+- ให้เครื่องอื่นใน LAN เข้าได้: ตั้ง `HOST=0.0.0.0` ใน `.env` แล้วรัน `docker compose up -d` ใหม่
+- ถ้าให้เครื่องอื่นเข้า ควร[เปิดใช้ HTTPS](#เปิดใช้-https)
 - นักเรียนที่ลืมรหัสผ่าน **ยืนยันตัวตนเองได้โดยไม่ต้องใช้อีเมล** (รหัสนักศึกษา + เลขบัตรประชาชน ต้องตรงกับบัญชีเดียวกัน แล้วตั้งรหัสผ่านใหม่ได้ทันที)
   เลขบัตรประชาชนเก็บเป็น HMAC-SHA256 เท่านั้น — **ห้ามเปลี่ยน `ID_HASH_KEY` (หรือ `SECRET_KEY` ถ้าไม่ได้ตั้ง) หลังเริ่มใช้งาน** ไม่อย่างนั้นเลขที่บันทึกไว้จะเทียบไม่ได้
 - (ไม่บังคับ) เปิด "ลืมรหัสผ่านทางอีเมล" โดยตั้ง `SMTP_*` และ `MAIL_FROM` — ใช้ Gmail + App Password ได้ฟรี · เจ้าหน้าที่ที่ลืมรหัสผ่านให้ ADMIN ออกรหัสชั่วคราว
+
+### เปิดใช้ HTTPS
+
+ระบบรับรหัสผ่านและเลขบัตรประชาชน จึงควรใช้ HTTPS เมื่อให้เครื่องอื่นเข้า ตั้งใน `.env` แล้วรัน `docker compose up -d`:
+
+```env
+HOST=127.0.0.1                      # คงไว้ — เครื่องอื่นเข้าผ่าน HTTPS เท่านั้น
+COMPOSE_PROFILES=https
+SITE_ADDRESS=avt.example.ac.th      # โดเมน หรือ IP ของเครื่องนี้ เช่น 192.168.1.100
+TRUST_PROXY=1
+PUBLIC_BASE_URL=https://avt.example.ac.th
+```
+
+- **มีโดเมนจริง:** ชี้ DNS มาที่เครื่องนี้ และเปิดพอร์ต 80/443 จากอินเทอร์เน็ต — Caddy ขอและต่ออายุใบรับรองให้เอง
+- **ใช้ IP ใน LAN:** Caddy ออกใบรับรองเอง เบราว์เซอร์จะเตือนจนกว่าจะติดตั้ง root certificate ในเครื่องผู้ใช้ — ดึงไฟล์ด้วย `docker cp avt-https:/data/caddy/pki/authorities/local/root.crt .`
+- อย่าเปิด `TRUST_PROXY=1` คู่กับ `HOST=0.0.0.0` เพราะคนที่เข้าพอร์ต 5000 ตรงจะปลอม IP ได้
 
 ---
 
@@ -155,6 +215,7 @@ managemember/
 ├─ backend/
 │  ├─ app.py                สร้าง Flask app, ลงทะเบียน API, เสิร์ฟ frontend
 │  ├─ config.py             อ่านค่าตั้งค่าจากไฟล์ .env
+│  ├─ migrate_to_postgres.py  ย้ายข้อมูลจาก SQLite เดิมไป PostgreSQL
 │  ├─ seed_defaults.py      ข้อมูลพื้นฐานที่สร้างอัตโนมัติ (ตำแหน่ง, ปีปัจจุบัน, admin)
 │  ├─ models/               SQLAlchemy models
 │  ├─ routes/               REST API แยกตามโมดูล
@@ -163,9 +224,8 @@ managemember/
 │  ├─ uploads/              รูปภาพที่อัปโหลด (เก็บ path ในฐานข้อมูล)
 │  └─ requirements.txt
 ├─ database/
-│  ├─ schema.sql            SQL Schema (SQLite)
-│  ├─ app.db                สร้างอัตโนมัติเมื่อรันครั้งแรก
-│  └─ backups/              ไฟล์สำรอง app_YYYYMMDD_HHMMSS.db
+│  ├─ schema.sql            SQL Schema (SQLite — เอกสารอ้างอิง)
+│  └─ backups/              ไฟล์สำรอง app_*.zip (กดเอง) / auto_*.zip (อัตโนมัติ)
 ├─ docs/ER-diagram.md       ER Diagram และหลักการออกแบบ
 ├─ .env                     ไฟล์ตั้งค่า (สร้างอัตโนมัติ — ห้ามขึ้น Git)
 └─ .env.example             แม่แบบไฟล์ตั้งค่า
@@ -197,7 +257,7 @@ managemember/
 
 **กติกาสำคัญ**
 - เลขสมาชิก 10 หลัก ห้ามซ้ำ — ตรวจ 3 ชั้น: JavaScript (รูปแบบ + ถามเซิร์ฟเวอร์แบบทันที), Python, และฐานข้อมูล (`UNIQUE` + `CHECK`)
-- เปิด `PRAGMA foreign_keys = ON` ทุกครั้งที่เชื่อมต่อ SQLite
+- เปิด `PRAGMA foreign_keys = ON` ทุกครั้งที่เชื่อมต่อ SQLite (ใช้ตอนรันเทสต์)
 - ลบสมาชิก → ลบประวัติตำแหน่ง/การศึกษา/ผลงาน/รูปตามไปด้วย (CASCADE) และลบไฟล์รูปออกจาก `uploads/`
 - ลบตำแหน่ง/ปีการศึกษา/แผนกที่ยังถูกใช้งานไม่ได้
 
@@ -287,7 +347,7 @@ managemember/
 | PUT / DELETE | `/api/users/<id>` | แก้ไขข้อมูล บทบาท ชมรม สิทธิ์ สถานะ / ลบ |
 | POST | `/api/users/<id>/reset-password` `unlock` `revoke` | ออกรหัสชั่วคราว / ปลดล็อก / บังคับออกจากระบบทุกอุปกรณ์ |
 | GET | `/api/users/permissions` | รายการสิทธิ์ บทบาท สิทธิ์เริ่มต้นตามบทบาท และรายชื่อชมรม |
-| GET / POST | `/api/backups` | รายการไฟล์สำรอง / สำรอง `app.db` ตอนนี้ |
+| GET / POST | `/api/backups` | รายการไฟล์สำรองและผลสำรองอัตโนมัติ / สำรองฐานข้อมูลและรูปตอนนี้ |
 | GET / DELETE | `/api/backups/<name>` | ดาวน์โหลด / ลบไฟล์สำรอง |
 | GET | `/api/files/<path>?token=` | เปิดรูปภาพที่อัปโหลด (ต้องมี token) |
 

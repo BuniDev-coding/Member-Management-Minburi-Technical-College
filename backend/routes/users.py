@@ -46,7 +46,7 @@ def list_users():
     if text:
         like = f"%{text}%"
         q = q.filter(or_(User.username.ilike(like), User.full_name.ilike(like), User.email.ilike(like),
-                         User.phone.like(like), User.position_title.ilike(like)))
+                         User.phone.ilike(like), User.position_title.ilike(like)))
     role = request.args.get("role")
     if role in ROLES:
         q = q.filter(User.role == role)

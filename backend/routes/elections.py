@@ -39,7 +39,7 @@ def list_elections():
     yid = parse_int(request.args.get("year_id"))
     if yid:
         q = q.filter(Election.academic_year_id == yid)
-    rows = q.order_by(Election.election_date.desc(), Election.id.desc()).all()
+    rows = q.order_by(Election.election_date.desc().nullslast(), Election.id.desc()).all()
     return jsonify({"success": True, "items": [e.to_dict() for e in rows]})
 
 

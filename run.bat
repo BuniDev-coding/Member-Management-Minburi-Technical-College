@@ -2,24 +2,30 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 
-if not exist "backend\.venv\Scripts\python.exe" (
-  echo [1/2] Creating virtual environment...
-  python -m venv backend\.venv || goto :error
+docker info >nul 2>&1 || goto :nodocker
+
+rem ครั้งแรก: สร้าง .env จาก .env.example แล้วสุ่ม SECRET_KEY และรหัสผ่านฐานข้อมูลให้
+if not exist ".env" (
+  echo Creating .env ...
+  powershell -NoProfile -Command "$r=[Security.Cryptography.RandomNumberGenerator]::Create(); function K($n){$b=New-Object byte[] $n; $r.GetBytes($b); -join($b|%%{$_.ToString('x2')})}; $u=New-Object Text.UTF8Encoding $false; $t=[IO.File]::ReadAllText('.env.example',$u); $t=$t -replace '(?m)^SECRET_KEY=',('SECRET_KEY='+(K 32)) -replace '(?m)^POSTGRES_PASSWORD=',('POSTGRES_PASSWORD='+(K 16)); [IO.File]::WriteAllText('.env',$t,$u)" || goto :error
 )
 
-echo [2/2] Checking packages...
-backend\.venv\Scripts\python -m pip install -q -r backend\requirements.txt || goto :error
-
-rem ไฟล์ตั้งค่า .env และฐานข้อมูล (พร้อมข้อมูลจังหวัด/อำเภอ/ตำบล) จะถูกสร้างอัตโนมัติเมื่อรันครั้งแรก
+echo Building and starting (first run takes a few minutes)...
+docker compose up -d --build --wait || goto :error
 
 echo.
-echo   Settings: .env    Open http://127.0.0.1:5000   (admin / admin1234)
-echo   Press Ctrl+C to stop
+echo   Ready:  http://127.0.0.1:5000      Settings: .env
+echo   Stop:   docker compose stop        Logs: docker compose logs -f app
 echo.
-cd backend
-.venv\Scripts\python app.py
+start "" http://127.0.0.1:5000
+pause
+goto :eof
+
+:nodocker
+echo Docker is not running. Open Docker Desktop, wait until it says Running, then run this file again.
+pause
 goto :eof
 
 :error
-echo Setup failed. Make sure Python 3.10+ is installed and on PATH.
+echo Start failed. See the message above, or run: docker compose logs app
 pause

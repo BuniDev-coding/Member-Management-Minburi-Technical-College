@@ -1,0 +1,12 @@
+# HTTPS หน้าเว็บ อวท. — SITE_ADDRESS มาจาก .env
+#   โดเมนจริง (avt.example.ac.th)  → ขอใบรับรองจาก Let's Encrypt ให้อัตโนมัติ
+#   IP หรือ localhost              → ใช้ใบรับรองที่ออกเอง (ต้องติดตั้ง root certificate ในเครื่องผู้ใช้ ดู README)
+{
+	# เข้าด้วย IP: เบราว์เซอร์ไม่ส่งชื่อโดเมนมาให้ จึงต้องระบุใบรับรองที่จะใช้
+	default_sni {$SITE_ADDRESS}
+}
+
+{$SITE_ADDRESS} {
+	encode gzip
+	reverse_proxy app:5000
+}

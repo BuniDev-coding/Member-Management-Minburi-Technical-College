@@ -124,7 +124,7 @@ def test_legacy_roles_migrated(app):
             db.session.execute(db.text(
                 "INSERT INTO users (username, password_hash, full_name, role, permissions, is_active, "
                 "must_change_password, token_version, failed_logins, form_scope, created_at, updated_at) "
-                "VALUES (:u, 'x', 'เดิม เดิม', :r, '', 1, 0, 0, 0, 'all', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"),
+                "VALUES (:u, 'x', 'เดิม เดิม', :r, '', TRUE, FALSE, 0, 0, 'all', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"),
                 {"u": name, "r": role})
         db.session.commit()
         migrate_accounts()

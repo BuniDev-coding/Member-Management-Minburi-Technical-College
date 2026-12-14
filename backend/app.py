@@ -8,7 +8,9 @@ import os
 
 from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
+from sqlalchemy.exc import OperationalError
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import Config
 from models import db
@@ -29,9 +31,12 @@ def create_app(config_class=Config):
     if not app.config.get("SECRET_KEY_FROM_ENV"):
         app.logger.warning("ยังไม่ได้ตั้ง SECRET_KEY ในไฟล์ .env — ระบบสุ่มให้ชั่วคราว ผู้ใช้ต้อง login ใหม่ทุกครั้งที่รีสตาร์ต")
 
-    origins = app.config["CORS_ORIGINS"]
-    origins = [o.strip() for o in origins.split(",")] if "," in origins else origins
-    CORS(app, resources={r"/api/*": {"origins": origins}}, expose_headers=["Content-Disposition"])
+    if app.config["TRUST_PROXY"]:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+    origins = [o.strip() for o in app.config["CORS_ORIGINS"].split(",") if o.strip()]
+    if origins:   # ไม่ตั้ง = เว็บอื่นเรียก API ผ่านเบราว์เซอร์ไม่ได้
+        CORS(app, resources={r"/api/*": {"origins": origins}}, expose_headers=["Content-Disposition"])
     db.init_app(app)
 
     # ---- API ---------------------------------------------------------
@@ -55,6 +60,12 @@ def create_app(config_class=Config):
 
     # ---- สร้างตารางอัตโนมัติเมื่อรันครั้งแรก ----------------------------
     with app.app_context():
+        try:
+            db.engine.connect().close()
+        except OperationalError as e:
+            raise SystemExit(f"เชื่อมต่อฐานข้อมูลไม่ได้: {db.engine.url.render_as_string(hide_password=True)}\n"
+                             "ถ้าใช้ PostgreSQL ใน Docker ให้เปิด Docker Desktop แล้วรัน:  docker compose up -d db\n"
+                             f"รายละเอียด: {e.orig}") from None
         db.create_all()
         from seed_defaults import ensure_defaults
         ensure_defaults()

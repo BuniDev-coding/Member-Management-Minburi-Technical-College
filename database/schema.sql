@@ -4,6 +4,7 @@
 --  (Membership Management System for the Association of Future Thai Professionals, Minburi Technical College)
 --
 --  หมายเหตุ:
+--   * ระบบใช้งานจริงบน PostgreSQL แล้ว — ไฟล์นี้เป็นไวยากรณ์ SQLite เก็บไว้เป็นเอกสารอ้างอิงโครงสร้างตาราง
 --   * ระบบสร้างตารางอัตโนมัติจาก SQLAlchemy models (backend/models) เมื่อรันครั้งแรก
 --     ไฟล์นี้ใช้เป็นเอกสารอ้างอิง หรือสร้างฐานข้อมูลด้วยมือ:
 --         sqlite3 database/app.db < database/schema.sql

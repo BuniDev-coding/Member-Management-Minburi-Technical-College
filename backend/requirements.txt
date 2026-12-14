@@ -7,6 +7,4 @@ PyJWT>=2.8
 openpyxl>=3.1
 reportlab>=4.0
 python-dotenv>=1.0
-# ถ้าย้ายไปฐานข้อมูลอื่น ให้ติดตั้งเพิ่ม:
-# psycopg2-binary   (PostgreSQL)
-# PyMySQL           (MySQL)
+psycopg2-binary>=2.9.11

@@ -1,62 +1,55 @@
-"""สำรองข้อมูล (SQLite)
+"""สำรองข้อมูล: ฐานข้อมูล + รูปที่อัปโหลด (ดู utils/backup.py)
 
-GET    /api/backups               รายการไฟล์สำรอง
-POST   /api/backups               สำรอง app.db -> database/backups/app_YYYYMMDD_HHMMSS.db
+GET    /api/backups               รายการไฟล์สำรอง และผลการสำรองอัตโนมัติครั้งล่าสุด
+POST   /api/backups               สำรองตอนนี้ -> database/backups/app_YYYYMMDD_HHMMSS.zip
 GET    /api/backups/<name>        ดาวน์โหลดไฟล์สำรอง
 DELETE /api/backups/<name>        ลบไฟล์สำรอง
 """
 import os
-import re
-import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import Blueprint, current_app, jsonify, send_from_directory
 
-from models import db
+from utils import backup
 from utils.auth import error, permission_required
+from utils.backup import NAME_RE
 
 bp = Blueprint("backup", __name__, url_prefix="/api/backups")
-NAME_RE = re.compile(r"^app_\d{8}_\d{6}\.db$")
 
 
 def _folder():
     return current_app.config["BACKUP_FOLDER"]
 
 
+def _auto_status():
+    """ผลการสำรองอัตโนมัติครั้งล่าสุด — เกิน 2 วันไม่มีผลใหม่ถือว่างานอัตโนมัติไม่ทำงาน"""
+    st = backup.read_status(_folder())
+    if not st:
+        return {"ok": False, "time": None, "message": "ยังไม่เคยสำรองอัตโนมัติ"}
+    if datetime.now() - datetime.fromisoformat(st["time"]) > timedelta(days=2):
+        st.update(ok=False, message="ไม่มีการสำรองอัตโนมัติเกิน 2 วันแล้ว")
+    return st
+
+
 @bp.get("")
 @permission_required("backup")
 def list_backups():
-    items = []
-    folder = _folder()
-    if os.path.isdir(folder):
-        for name in sorted(os.listdir(folder), reverse=True):
-            if NAME_RE.match(name):
-                st = os.stat(os.path.join(folder, name))
-                items.append({"name": name, "size": st.st_size,
-                              "created_at": datetime.fromtimestamp(st.st_mtime).isoformat()})
-    return jsonify({"success": True, "items": items})
+    cfg = current_app.config
+    return jsonify({"success": True, "items": backup.listing(_folder()),
+                    "auto": {**_auto_status(), "at": cfg["BACKUP_TIME"], "keep_days": cfg["BACKUP_KEEP_DAYS"]}})
 
 
 @bp.post("")
 @permission_required("backup")
 def create_backup():
-    if db.engine.url.get_backend_name() != "sqlite":
-        return error("การสำรองด้วยปุ่มนี้รองรับเฉพาะ SQLite (ฐานข้อมูลอื่นให้ใช้ pg_dump / mysqldump)", 400)
-    src_path = db.engine.url.database
-    os.makedirs(_folder(), exist_ok=True)
-    name = f"app_{datetime.now():%Y%m%d_%H%M%S}.db"
-    dst_path = os.path.join(_folder(), name)
-    # ใช้ SQLite Online Backup API — ปลอดภัยแม้ระบบกำลังใช้งาน
-    src = sqlite3.connect(src_path)
-    dst = sqlite3.connect(dst_path)
+    cfg = current_app.config
     try:
-        src.backup(dst)
-    finally:
-        dst.close()
-        src.close()
-    return jsonify({"success": True, "message": f"สำรองข้อมูลเรียบร้อย: {name}",
-                    "item": {"name": name, "size": os.path.getsize(dst_path),
-                             "created_at": datetime.now().isoformat()}}), 201
+        name = backup.create(cfg["SQLALCHEMY_DATABASE_URI"], _folder(), cfg["UPLOAD_FOLDER"])
+    except backup.BackupError as e:
+        current_app.logger.error("สำรองข้อมูลไม่สำเร็จ: %s", e)
+        return error("สำรองข้อมูลไม่สำเร็จ กรุณาตรวจสอบว่า Docker / PostgreSQL ทำงานอยู่ (รายละเอียดอยู่ใน log ของเซิร์ฟเวอร์)", 500)
+    item = next(i for i in backup.listing(_folder()) if i["name"] == name)
+    return jsonify({"success": True, "message": f"สำรองข้อมูลเรียบร้อย: {name}", "item": item}), 201
 
 
 @bp.get("/<name>")

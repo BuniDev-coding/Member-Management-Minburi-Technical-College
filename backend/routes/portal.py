@@ -26,7 +26,7 @@ POST   /api/portal/notifications/read       อ่านแล้ว {id} หร
 import re
 from datetime import datetime
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
@@ -248,7 +248,7 @@ def reset_by_identity():
         errors["password2"] = "รหัสผ่านทั้งสองช่องไม่ตรงกัน"
     if errors:
         return error(next(iter(errors.values())), 422, errors=errors)
-    if too_many_attempts("portal-reset", request.remote_addr):
+    if too_many_attempts("portal-reset", request.remote_addr, current_app.config["RESET_LIMIT_PER_IP"]):
         return error("ลองหลายครั้งเกินไป กรุณารอ 15 นาทีแล้วลองใหม่ หรือติดต่อนายทะเบียนองค์การ", 429, code="rate_limited")
     st = Student.query.filter_by(student_code=code).first()
     if st and st.is_locked():
@@ -286,7 +286,7 @@ def meta():
     s = AppSetting.get()
     st = g.student
     a10 = (Application.query.filter_by(student_id=st.id, form_type="10", status="approved")
-           .order_by(Application.approved_at.desc()).first())
+           .order_by(Application.approved_at.desc().nullslast()).first())
     return jsonify({
         "success": True,
         "settings": s.to_dict(private=False),

@@ -85,8 +85,8 @@ def _filtered(args):
         like = f"%{text}%"
         q = q.filter(or_(Application.first_name.ilike(like), Application.last_name.ilike(like),
                          (Application.first_name + " " + Application.last_name).ilike(like),
-                         Application.student_code.like(like), Application.app_no.like(like),
-                         Application.club_name.ilike(like), Application.officer.like(like)))
+                         Application.student_code.ilike(like), Application.app_no.ilike(like),
+                         Application.club_name.ilike(like), Application.officer.ilike(like)))
     return q.order_by(Application.submitted_at.is_(None), Application.submitted_at.desc(),
                       Application.updated_at.desc())
 
@@ -659,7 +659,7 @@ def list_students():
     if text:
         like = f"%{text}%"
         q = q.filter(or_(Student.username.ilike(like), Student.first_name.ilike(like), Student.last_name.ilike(like),
-                         (Student.first_name + " " + Student.last_name).ilike(like), Student.student_code.like(like),
+                         (Student.first_name + " " + Student.last_name).ilike(like), Student.student_code.ilike(like),
                          Student.email.ilike(like)))
     st = request.args.get("status")
     if st == "active":

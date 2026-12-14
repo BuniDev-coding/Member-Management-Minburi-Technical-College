@@ -92,3 +92,8 @@ def test_student_token_rejected_by_staff_api(client):
     assert r.status_code == 201, r.json
     st = r.json["token"]
     assert client.get("/api/auth/me", headers=auth(st)).json["code"] == "wrong_type"
+
+
+def test_cors_closed_by_default(client):
+    r = client.get("/api/health", headers={"Origin": "https://evil.example"})
+    assert "Access-Control-Allow-Origin" not in r.headers

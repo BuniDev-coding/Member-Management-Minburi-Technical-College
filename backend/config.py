@@ -4,15 +4,16 @@
 - ถ้ายังไม่มี .env ระบบจะสร้างจาก .env.example ให้อัตโนมัติ พร้อมสุ่ม SECRET_KEY
 - ค่าที่ตั้งเป็น environment variable ของระบบปฏิบัติการจะมีผลเหนือค่าในไฟล์ .env
 
-ย้ายฐานข้อมูลไป PostgreSQL / MySQL ได้โดยแก้แค่ DATABASE_URL ใน .env เช่น
-    postgresql+psycopg2://user:pass@localhost:5432/managemember
-    mysql+pymysql://user:pass@localhost:3306/managemember?charset=utf8mb4
+ฐานข้อมูล: PostgreSQL ที่รันใน Docker (docker compose up -d db) — ใช้ค่า POSTGRES_* ใน .env
+ถ้าตั้ง DATABASE_URL จะใช้ค่านั้นแทน เช่น sqlite:///database/app.db
 """
 import os
+import re
 import secrets
 from datetime import timedelta
 
 from dotenv import load_dotenv
+from sqlalchemy.engine import URL
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))          # backend/
 PROJECT_DIR = os.path.dirname(BASE_DIR)                          # โฟลเดอร์โปรเจกต์
@@ -21,15 +22,16 @@ ENV_EXAMPLE = os.path.join(PROJECT_DIR, ".env.example")
 
 
 def _create_env_file():
-    """สร้าง .env จาก .env.example ครั้งแรก และใส่ SECRET_KEY แบบสุ่ม"""
+    """สร้าง .env จาก .env.example ครั้งแรก และสุ่ม SECRET_KEY กับรหัสผ่าน PostgreSQL ให้"""
     if os.path.exists(ENV_FILE) or not os.path.exists(ENV_EXAMPLE):
         return
     with open(ENV_EXAMPLE, encoding="utf-8") as f:
         lines = f.read().splitlines()
-    out = [f"SECRET_KEY={secrets.token_hex(32)}" if ln.startswith("SECRET_KEY=") else ln for ln in lines]
+    generated = {"SECRET_KEY=": secrets.token_hex(32), "POSTGRES_PASSWORD=": secrets.token_hex(16)}
+    out = [next((k + v for k, v in generated.items() if ln.startswith(k)), ln) for ln in lines]
     with open(ENV_FILE, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
-    print(f"สร้างไฟล์ตั้งค่า {ENV_FILE} เรียบร้อย (สุ่ม SECRET_KEY ให้แล้ว)")
+    print(f"สร้างไฟล์ตั้งค่า {ENV_FILE} เรียบร้อย (สุ่ม SECRET_KEY และ POSTGRES_PASSWORD ให้แล้ว)")
 
 
 _create_env_file()
@@ -54,6 +56,12 @@ def env_bool(key, default=False):
     return default if v == "" else v.lower() in ("1", "true", "yes", "on")
 
 
+def env_time(key, default):
+    """เวลา HH:MM — รูปแบบผิดใช้ค่าเริ่มต้น"""
+    v = env_str(key, default)
+    return v if re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", v) else default
+
+
 def env_path(key, default):
     """path แบบสัมพัทธ์จะนับจากโฟลเดอร์หลักของโปรเจกต์"""
     p = env_str(key, default)
@@ -62,7 +70,13 @@ def env_path(key, default):
 
 # ---- ฐานข้อมูล ---------------------------------------------------------
 def _database_url():
-    url = env_str("DATABASE_URL", "sqlite:///database/app.db")
+    url = env_str("DATABASE_URL")
+    if not url and env_str("POSTGRES_PASSWORD"):
+        return URL.create("postgresql+psycopg2", username=env_str("POSTGRES_USER", "avt"),
+                          password=env_str("POSTGRES_PASSWORD"), host=env_str("POSTGRES_HOST", "127.0.0.1"),
+                          port=env_int("POSTGRES_PORT", 5432), database=env_str("POSTGRES_DB", "managemember"),
+                          ).render_as_string(hide_password=False)
+    url = url or "sqlite:///database/app.db"
     # sqlite แบบ path สัมพัทธ์ (sqlite:///database/app.db) → แปลงเป็น path เต็มจากโฟลเดอร์โปรเจกต์
     if url.startswith("sqlite:///") and not url.startswith("sqlite:////"):
         path = url[len("sqlite:///"):]
@@ -95,7 +109,13 @@ class Config:
     HOST = env_str("HOST", "127.0.0.1")
     PORT = env_int("PORT", 5000)
     DEBUG = env_bool("FLASK_DEBUG", False)
-    CORS_ORIGINS = env_str("CORS_ORIGINS", "*")   # กรณีเปิด frontend แยกพอร์ต (คั่นหลายค่าด้วย ,)
+    CORS_ORIGINS = env_str("CORS_ORIGINS")   # ว่าง = เฉพาะเว็บของระบบเอง · กรณีเปิด frontend แยกพอร์ตให้ใส่โดเมน (คั่นด้วย ,)
+    # 1 = อยู่หลัง reverse proxy (Caddy) → เชื่อ IP/โปรโตคอลจริงจาก X-Forwarded-* · ห้ามเปิดถ้าเข้าถึงเว็บตรงได้จากเครื่องอื่น
+    TRUST_PROXY = env_bool("TRUST_PROXY", False)
+
+    # ลืมรหัสผ่านนักเรียน: จำนวนครั้งต่อ IP ใน 15 นาที (นอกเหนือจากการล็อกรายบัญชี)
+    # ใน Docker Desktop ทุกเครื่องเห็นเป็น IP เดียวกัน จึงตั้งสูงขึ้นใน docker-compose.yml
+    RESET_LIMIT_PER_IP = env_int("RESET_LIMIT_PER_IP", 10)
 
     # ---- อีเมล (ใช้ส่งลิงก์รีเซ็ตรหัสผ่าน — ไม่ตั้ง = ปิดการส่งอีเมล ให้นายทะเบียน/ADMIN รีเซ็ตให้แทน) ----
     SMTP_HOST = env_str("SMTP_HOST")
@@ -105,15 +125,20 @@ class Config:
     SMTP_TLS = env_bool("SMTP_TLS", True)          # STARTTLS (พอร์ต 587)
     SMTP_SSL = env_bool("SMTP_SSL", False)         # SSL ตั้งแต่ต้น (พอร์ต 465)
     MAIL_FROM = env_str("MAIL_FROM", env_str("SMTP_USER"))
-    PUBLIC_BASE_URL = env_str("PUBLIC_BASE_URL")
+    PUBLIC_BASE_URL = env_str("PUBLIC_BASE_URL")   # เช่น https://avt.example.ac.th (ใช้สร้างลิงก์ในอีเมล)
 
     # กุญแจสำหรับเข้ารหัสทางเดียว (HMAC) เลขประจำตัวประชาชนนักเรียน — ไม่ตั้ง = ใช้ SECRET_KEY
     # ห้ามเปลี่ยนหลังเริ่มใช้งาน (เลขที่บันทึกไว้จะเทียบไม่ได้) ถ้าจะเปลี่ยน SECRET_KEY ให้ตั้งค่านี้เป็น SECRET_KEY เดิมก่อน
-    ID_HASH_KEY = env_str("ID_HASH_KEY")   # เช่น https://avt.example.ac.th (ใช้สร้างลิงก์ในอีเมล)
+    ID_HASH_KEY = env_str("ID_HASH_KEY")
 
     # ---- ไฟล์ ----------------------------------------------------------
     UPLOAD_FOLDER = env_path("UPLOAD_FOLDER", "backend/uploads")
     BACKUP_FOLDER = env_path("BACKUP_FOLDER", "database/backups")
+    # สำรองอัตโนมัติ (backup_job.py)
+    BACKUP_TIME = env_time("BACKUP_TIME", "02:00")
+    BACKUP_KEEP_DAYS = env_int("BACKUP_KEEP_DAYS", 30)                # 0 = ไม่ลบไฟล์เก่า
+    # ที่เก็บสำเนา (ว่าง = ไม่คัดลอก) — ใน Docker ใช้ตำแหน่งที่ผูกกับ BACKUP_COPY_DIR ใน docker-compose.yml
+    BACKUP_COPY_FOLDER = env_str("BACKUP_COPY_FOLDER", env_str("BACKUP_COPY_DIR"))
     FONT_FOLDER = os.path.join(BASE_DIR, "fonts")
     FRONTEND_FOLDER = os.path.join(PROJECT_DIR, "frontend")
     MAX_UPLOAD_MB = env_int("MAX_UPLOAD_MB", 5)                       # ต่อไฟล์
